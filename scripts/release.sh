@@ -145,7 +145,9 @@ release_commit=$(git rev-parse HEAD)
 
 # Upload before the push and the release, so a refused upload leaves only a local commit.
 if ! run "$python" -m twine upload dist/*; then
-	echo "The upload to PyPI failed. Nothing was pushed; git reset --hard origin/main drops the release commit."
+	echo "The upload to PyPI failed and nothing was pushed. Check https://pypi.org/project/appcues-agent/$new_version/ before anything else."
+	echo "If no file is there: git reset --hard origin/main drops the release commit. If one is: keep commit $release_commit and dist/,"
+	echo "upload only the missing file with twine, then push that commit to main and make the GitHub release $new_version on it."
 	exit 1
 fi
 
