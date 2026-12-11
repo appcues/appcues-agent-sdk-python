@@ -1,6 +1,6 @@
 [project]
 name = "appcues-agent"
-version = "0.0.0"
+version = "0.1.0"
 description = "Appcues agent SDK for customer chat agents"
 readme = "README.md"
 license = "MIT"

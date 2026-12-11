@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The project follows [Se
 
 Changes to event names or attribute names are breaking changes for Appcues analytics and are always listed.
 
-## Unreleased
+## 0.1.0
 
 - First public release: identify, group, track, score, session context and the context tool, and Listen tracing. See the README.
 - `init` and `init_async`, for sync code and asyncio, with the options `app_key`, `endpoint`, `timeout`, `enabled`, `on_error` and `http`. No key turns the client off, silently; a bad option value is reported to `on_error` and never raises.
