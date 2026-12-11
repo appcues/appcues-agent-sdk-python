@@ -1,0 +1,390 @@
+{
+  "name": "04-spans",
+  "description": "Turn, model and tool spans: kinds, names, nesting (parent given, else the turn), input and output, usage, cost, metadata keys and values, record overriding, a span ended twice, a failed span, and a turn whose function raises.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "Find my last order",
+      "metadata": {
+        "channel": "web",
+        "plan": "free"
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "m1",
+      "model": "gpt-6.2",
+      "provider": "openai",
+      "input": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "Find my last order"
+        }
+      ],
+      "metadata": {
+        "step": 1,
+        "bad key!": "x",
+        "flag": true,
+        "nested": {
+          "a": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "call": "start_tool_call",
+      "turn": "t1",
+      "as": "tool1",
+      "parent": "m1",
+      "name": "get_order",
+      "call_id": "call_123",
+      "arguments": {
+        "user": "user-1",
+        "limit": 1
+      }
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "tool1",
+      "result": {
+        "order": "A-1",
+        "total": 12.5
+      }
+    },
+    {
+      "call": "start_tool_call",
+      "turn": "t1",
+      "as": "tool2",
+      "parent": "m1",
+      "name": "get_shipping",
+      "arguments": "A-1"
+    },
+    {
+      "call": "fail_span",
+      "turn": "t1",
+      "span": "tool2",
+      "error": "Shipping service unavailable"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "m1",
+      "output": [
+        {
+          "role": "assistant",
+          "content": "Order A-1"
+        }
+      ],
+      "usage": {
+        "input": 300,
+        "output": 20
+      },
+      "cost": 0.001,
+      "metadata": {
+        "finish": "stop"
+      }
+    },
+    {
+      "call": "start_tool_call",
+      "turn": "t1",
+      "as": "tool3",
+      "name": "lookup"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "tool3",
+      "result": "found"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "tool3",
+      "result": "ignored"
+    },
+    {
+      "call": "record",
+      "turn": "t1",
+      "output": "Draft",
+      "model": "gpt-6.2",
+      "usage": {
+        "input": 100
+      }
+    },
+    {
+      "call": "record",
+      "turn": "t1",
+      "output": "Your last order is A-1.",
+      "usage": {
+        "input": 300,
+        "output": 20
+      },
+      "metadata": {
+        "plan": "pro"
+      }
+    },
+    {
+      "call": "with_turn",
+      "as": "t2",
+      "input": "One more thing"
+    },
+    {
+      "call": "record",
+      "turn": "t2",
+      "metadata": {
+        "retry": false
+      }
+    },
+    {
+      "call": "fail_turn",
+      "turn": "t2",
+      "error": "Model timed out"
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [],
+    "requests": [],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.call.arguments": {
+            "$json": {
+              "limit": 1,
+              "user": "user-1"
+            }
+          },
+          "gen_ai.tool.call.id": "call_123",
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "order": "A-1",
+              "total": 12.5
+            }
+          },
+          "gen_ai.tool.name": "get_order",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "INTERNAL",
+        "name": "execute_tool get_order",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:2>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "error.type": "_OTHER",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.call.arguments": "A-1",
+          "gen_ai.tool.name": "get_shipping",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "INTERNAL",
+        "name": "execute_tool get_shipping",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:4>",
+        "status": {
+          "code": "ERROR",
+          "message": "Shipping service unavailable"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "appcues.usage.cost_usd": 0.001,
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "content": "Be brief.",
+                "role": "system"
+              },
+              {
+                "content": "Find my last order",
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "chat",
+          "gen_ai.output.messages": {
+            "$json": [
+              {
+                "content": "Order A-1",
+                "role": "assistant"
+              }
+            ]
+          },
+          "gen_ai.provider.name": "openai",
+          "gen_ai.request.model": "gpt-6.2",
+          "gen_ai.usage.input_tokens": 300,
+          "gen_ai.usage.output_tokens": 20,
+          "metadata.bad_key_": "x",
+          "metadata.finish": "stop",
+          "metadata.flag": true,
+          "metadata.nested": {
+            "$json": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          },
+          "metadata.step": 1,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat gpt-6.2",
+        "parent_span_id": "<id:5>",
+        "scope": "<sdk>",
+        "span_id": "<id:1>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.call.result": "found",
+          "gen_ai.tool.name": "lookup",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "INTERNAL",
+        "name": "execute_tool lookup",
+        "parent_span_id": "<id:5>",
+        "scope": "<sdk>",
+        "span_id": "<id:6>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Find my last order",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.output.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Your last order is A-1.",
+                    "type": "text"
+                  }
+                ],
+                "role": "assistant"
+              }
+            ]
+          },
+          "gen_ai.request.model": "gpt-6.2",
+          "gen_ai.usage.input_tokens": 300,
+          "gen_ai.usage.output_tokens": 20,
+          "metadata.channel": "web",
+          "metadata.plan": "pro",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:5>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "error.type": "TurnError",
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "One more thing",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "metadata.retry": false,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:7>",
+        "status": {
+          "code": "ERROR",
+          "message": "Model timed out"
+        },
+        "trace_id": "<id:8>"
+      }
+    ]
+  }
+}

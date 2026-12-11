@@ -1,0 +1,164 @@
+{
+  "name": "15-client-track",
+  "description": "client_track records a user's event outside a conversation: user_id, name, attributes and group_id when given, with its own timestamp; no session_id or trace_id, even when called inside a turn. Beside it, the session's track carries the session and the turn's trace id.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "steps": [
+    {
+      "call": "client_track",
+      "user_id": "user-1",
+      "name": "Invoice Paid",
+      "properties": {
+        "amount": 120
+      },
+      "group_id": "acme"
+    },
+    {
+      "call": "client_track",
+      "user_id": "user-2",
+      "name": "Export Finished"
+    },
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "track-session-1",
+      "group_id": "acme"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "Hi"
+    },
+    {
+      "call": "client_track",
+      "turn": "t1",
+      "user_id": "user-1",
+      "name": "Job Ran",
+      "properties": {
+        "rows": 3
+      }
+    },
+    {
+      "call": "track",
+      "turn": "t1",
+      "name": "Report Viewed"
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [],
+    "requests": [
+      {
+        "body": {
+          "attributes": {
+            "amount": 120
+          },
+          "group_id": "acme",
+          "name": "Invoice Paid",
+          "timestamp": "<time>",
+          "user_id": "user-1"
+        },
+        "endpoint": "track",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/track"
+      },
+      {
+        "body": {
+          "attributes": {},
+          "name": "Export Finished",
+          "timestamp": "<time>",
+          "user_id": "user-2"
+        },
+        "endpoint": "track",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/track"
+      },
+      {
+        "body": {
+          "attributes": {
+            "rows": 3
+          },
+          "name": "Job Ran",
+          "timestamp": "<time>",
+          "user_id": "user-1"
+        },
+        "endpoint": "track",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/track"
+      },
+      {
+        "body": {
+          "attributes": {},
+          "group_id": "acme",
+          "name": "Report Viewed",
+          "session_id": "track-session-1",
+          "timestamp": "<time>",
+          "trace_id": "<id:1>",
+          "user_id": "user-1"
+        },
+        "endpoint": "track",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/track"
+      }
+    ],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "appcues.group_id": "acme",
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "track-session-1",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Hi",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "session.id": "track-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:2>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:1>"
+      }
+    ]
+  }
+}

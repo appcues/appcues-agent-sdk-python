@@ -1,0 +1,234 @@
+version: 2.1
+
+# Tests, lint, types and the package build on every Python version the SDK supports, with the
+# newest dependencies, the tests on the oldest Python with the oldest dependencies the SDK
+# allows (pyproject.toml's floors), and a check that the examples run end to end against their
+# stubs. No job needs a secret, so none uses a context. Releases are made locally with
+# scripts/release.sh.
+
+jobs:
+  check:
+    parameters:
+      python:
+        type: string
+    docker:
+      - image: cimg/python:<< parameters.python >>
+    steps:
+      - checkout
+      - run:
+          name: Install
+          command: |
+            python -m pip install --upgrade pip
+            python -m pip install --upgrade -e . pytest "ruff~=0.17.0" mypy build twine opentelemetry-instrumentation-httpx opentelemetry-instrumentation-requests
+      - run:
+          name: Test
+          command: |
+            mkdir -p test-results
+            python -m pytest -q --junitxml=test-results/junit.xml
+      - store_test_results:
+          path: test-results
+      - run:
+          name: Lint
+          command: |
+            ruff check src tests scripts examples
+            ruff format --check src tests scripts examples
+      - run:
+          name: Types
+          command: mypy src
+      - run:
+          name: Build
+          command: |
+            python -m build
+            twine check dist/*
+
+  floor:
+    docker:
+      - image: cimg/python:3.11
+    steps:
+      - checkout
+      - run:
+          name: Install the oldest allowed dependencies
+          command: |
+            python -m pip install --upgrade pip
+            python -m pip install -e . pytest \
+              "opentelemetry-api==1.35.0" \
+              "opentelemetry-sdk==1.35.0" \
+              "opentelemetry-exporter-otlp-proto-http==1.35.0" \
+              "httpx==0.27.0" \
+              "opentelemetry-instrumentation-httpx==0.56b0" \
+              "opentelemetry-instrumentation-requests==0.56b0"
+      - run:
+          name: Test
+          command: |
+            mkdir -p test-results
+            python -m pytest -q --junitxml=test-results/junit.xml
+      - store_test_results:
+          path: test-results
+
+  examples:
+    docker:
+      - image: cimg/python:3.13
+    steps:
+      - checkout
+      - run:
+          name: Run each example against the stubs
+          # With no keys set, each example runs on a local stub of the model and of Appcues, so this
+          # calls no API. The chat: a greeting the stub model cuts off partway through a tool call, on
+          # the only turn the stub Appcues gives context on (the example must run no part of the call,
+          # keep the turn's context though it has no answer, and not number the reply for a rating); a
+          # ski question (a load of the library item, from that kept context); an hours question (the app's own tool); "forever" (a model that keeps calling tools,
+          # stopped by the step cap, whose last step allows no tools); a dispute (a track); and a rating
+          # of the second reply. The stubs refuse what the real APIs would (an out-of-place Anthropic
+          # system message, an OpenAI tool call with no output), and a user message right after a tool
+          # result (a turn that ended without an answer), so the later turns check the history. The stub
+          # Appcues refuses a write without the app key or a field it needs. With EXAMPLE_STUB_SPANS=1 it
+          # traces httpx requests and prints each span it gets: the rated reply's trace must name the
+          # user and the conversation, and no span may be of the SDK's own requests to Appcues.
+          command: |
+            export EXAMPLE_STUB_SPANS=1
+            for example in openai anthropic openai-agents; do
+              echo "$example"
+              cd "examples/$example"
+              python -m venv .venv
+              .venv/bin/pip install -q -r requirements.txt
+              # The httpx instrumentor that matches the example's OpenTelemetry, for the stub's span check.
+              .venv/bin/pip install -q "opentelemetry-instrumentation-httpx==$(.venv/bin/python -c \
+                'import importlib.metadata as m; print(m.version("opentelemetry-semantic-conventions"))')"
+              # A tool the app doesn't have and arguments that don't fit go back to the model as errors,
+              # and the chat goes on: the examples without a framework route the tools themselves, the
+              # Agents SDK does it for openai-agents.
+              printf '%s\n' "Hi, cut off" "Any tips for a ski trip?" "When is it open?" "Check forever" "That's wrong" \
+                "Book a flight to Paris" "Hours, with bad arguments" "" "2 y" | .venv/bin/python main.py 2>&1 | tee /tmp/example.txt
+              grep -q "^model: stub .* Appcues: stub" /tmp/example.txt  # no real model or Appcues
+              # The first turn's context call carries the profile properties targeting needs.
+              grep -q '(stub Appcues) context: {"state": null, "properties": {"plan": "pro", "role": "admin"}}' /tmp/example.txt
+              grep -q "(Cut off" /tmp/example.txt
+              grep -q "lift passes" /tmp/example.txt
+              grep -q "open 9am to 5pm" /tmp/example.txt
+              grep -q "Tracked answer_disputed" /tmp/example.txt
+              grep -q "score: .*user_feedback" /tmp/example.txt
+              grep -q "(stub) tracing httpx requests" /tmp/example.txt
+              # The score targets the rated reply's trace, and a span of it names the user and the
+              # conversation.
+              trace=$(grep -o '"trace_id": "[0-9a-f]\{32\}"' /tmp/example.txt | grep -o '[0-9a-f]\{32\}')
+              grep -q "span: .* trace=$trace user.id=example-user session.id=" /tmp/example.txt
+              if [ "$example" = openai-agents ]; then
+                # Out of the box: the agent's own spans, under the example's chat span, and no turn.
+                grep -q "span: chat trace=$trace user.id=example-user session.id=" /tmp/example.txt
+                grep -q "span: Agent workflow trace=$trace" /tmp/example.txt
+                # OpenInference's model and tool spans, which have no gen_ai.* attribute: the example's
+                # should_export_span sends them.
+                grep -q "span: response trace=$trace" /tmp/example.txt
+                grep -q "span: check_hours trace=$trace" /tmp/example.txt
+                if grep -q "span: invoke_agent" /tmp/example.txt; then exit 1; fi
+                grep -q "No answer within 5 steps" /tmp/example.txt
+                grep -q "Tool 'book_flight' not found" /tmp/example.txt
+                grep -q "An error occurred while running the tool" /tmp/example.txt
+              else
+                grep -q "span: invoke_agent trace=$trace user.id=example-user session.id=" /tmp/example.txt
+                grep -qE "span: (chat gpt-6-luna|anthropic.messages.create) trace=$trace" /tmp/example.txt
+                grep -q "span: execute_tool check_hours trace=$trace" /tmp/example.txt
+                # The last step allows no tools, so the capped turn ends on an answer and the next works.
+                grep -q "Out of steps" /tmp/example.txt
+                grep -q "Error: No tool named book_flight" /tmp/example.txt
+                grep -q "Error: check_hours() got an unexpected keyword argument" /tmp/example.txt
+              fi
+              # Inside the loop a negated grep wouldn't stop the step, so fail outright.
+              if grep -q "refused" /tmp/example.txt; then exit 1; fi
+              cd - > /dev/null
+            done
+      - run:
+          name: Run the FastAPI example against the stubs
+          # The same chat as the terminal examples, through the streamed endpoint, over SSE from the stub
+          # model. A rating names its answer by the id in the answer's x-answer-id header: the cut-off
+          # reply has none to rate, nor has a reply whose last response has no text after a preamble
+          # and a tool call, and another user can't rate this user's answer. Ctrl-C (SIGINT)
+          # stops the server, which sends what's queued, the rating's score too.
+          command: |
+            export EXAMPLE_STUB_SPANS=1
+            cd examples/fastapi
+            python -m venv .venv
+            .venv/bin/pip install -q -r requirements.txt
+            .venv/bin/pip install -q "opentelemetry-instrumentation-httpx==$(.venv/bin/python -c \
+              'import importlib.metadata as m; print(m.version("opentelemetry-semantic-conventions"))')"
+            .venv/bin/uvicorn main:app --port 8000 > /tmp/server.txt 2>&1 &
+            server=$!
+            for _ in $(seq 50); do curl -s -o /dev/null localhost:8000/docs && break; sleep 0.2; done
+            n=0
+            for message in "Hi, cut off" "Any tips for a ski trip?" "When is it open?" "Check forever" "That's wrong" \
+              "Book a flight to Paris" "Hours, with bad arguments" "Check the hours quietly"; do
+              n=$((n + 1))
+              curl -sSfN -D "/tmp/headers-$n.txt" localhost:8000/chat -H 'content-type: application/json' \
+                -d "{\"user_id\": \"example-user\", \"conversation_id\": \"c1\", \"message\": \"$message\"}"
+            done | tee /tmp/example.txt
+            answer() { grep -i '^x-answer-id:' "/tmp/headers-$1.txt" | tr -d '\r' | cut -d' ' -f2; }
+            rate() {
+              curl -s -o /dev/null -w '%{http_code}' localhost:8000/rate -H 'content-type: application/json' \
+                -d "{\"user_id\": \"$1\", \"conversation_id\": \"c1\", \"answer_id\": \"$2\", \"up\": true}"
+            }
+            test "$(rate example-user "$(answer 1)")" = 404
+            test "$(rate someone-else "$(answer 3)")" = 404
+            test "$(rate example-user "$(answer 3)")" = 204
+            # Text before a tool call is a preamble: a last response with no text is no answer.
+            test "$(rate example-user "$(answer 8)")" = 404
+            kill -INT $server
+            wait $server || true
+            cat /tmp/server.txt
+            grep -q "^model: stub .* Appcues: stub" /tmp/server.txt  # no real model or Appcues
+            grep -q "(Cut off: max_output_tokens.)" /tmp/example.txt
+            grep -q "(stub) Let me check (No answer.)" /tmp/example.txt
+            grep -q "lift passes" /tmp/example.txt
+            grep -q "open 9am to 5pm" /tmp/example.txt
+            grep -q "Out of steps" /tmp/example.txt
+            grep -q "Tracked answer_disputed" /tmp/example.txt
+            grep -q "Error: No tool named book_flight" /tmp/example.txt
+            grep -q "Error: check_hours() got an unexpected keyword argument" /tmp/example.txt
+            grep -q "score: .*user_feedback" /tmp/server.txt
+            grep -q "(stub) tracing httpx requests" /tmp/server.txt
+            trace=$(grep -o '"trace_id": "[0-9a-f]\{32\}"' /tmp/server.txt | grep -o '[0-9a-f]\{32\}')
+            grep -q "span: invoke_agent trace=$trace user.id=example-user session.id=c1" /tmp/server.txt
+            grep -q "span: chat gpt-6-luna trace=$trace" /tmp/server.txt
+            grep -q "span: execute_tool check_hours trace=$trace" /tmp/server.txt
+            # FastAPI's own request spans have no gen_ai.* attribute, user.id or session.id: not sent.
+            ! grep -q "span: POST /chat" /tmp/server.txt
+            ! grep -q "refused" /tmp/server.txt
+      - run:
+          name: Run each example with no Appcues key
+          # EXAMPLE_STUB_APPCUES=off: no key, so the client is off, silently: the chat runs and no
+          # Appcues line is printed. Its endpoint is still the stub Appcues, which refuses any
+          # request: an off client sends nothing.
+          command: |
+            export EXAMPLE_STUB_APPCUES=off
+            for example in openai anthropic openai-agents; do
+              cd "examples/$example"
+              printf '%s\n' "Any tips for a ski trip?" "When is it open?" "" "1 y" | .venv/bin/python main.py 2>&1 | tee /tmp/example.txt
+              grep -q "^model: stub .* Appcues: off" /tmp/example.txt
+              grep -q "open 9am to 5pm" /tmp/example.txt
+              if grep -qE "Appcues (init|session|identify|group|track|score|context|tool|traces)( request failed)?: |appcues_agent|\(stub Appcues\)" /tmp/example.txt; then exit 1; fi
+              if grep -q "refused" /tmp/example.txt; then exit 1; fi
+              cd - > /dev/null
+            done
+            cd examples/fastapi
+            .venv/bin/uvicorn main:app --port 8000 > /tmp/server.txt 2>&1 &
+            server=$!
+            for _ in $(seq 50); do curl -s -o /dev/null localhost:8000/docs && break; sleep 0.2; done
+            curl -sSfN localhost:8000/chat -H 'content-type: application/json' \
+              -d '{"user_id": "example-user", "message": "When is it open?"}' | tee /tmp/example.txt
+            kill -INT $server
+            wait $server || true
+            cat /tmp/server.txt
+            grep -q "^model: stub .* Appcues: off" /tmp/server.txt
+            grep -q "open 9am to 5pm" /tmp/example.txt
+            if grep -qE "Appcues (init|session|identify|group|track|score|context|tool|traces)( request failed)?: |appcues_agent|\(stub Appcues\)" /tmp/server.txt; then exit 1; fi
+            ! grep -q "refused" /tmp/server.txt
+
+workflows:
+  check:
+    jobs:
+      - examples
+      - check:
+          name: check-python-<< matrix.python >>
+          matrix:
+            parameters:
+              python: ["3.11", "3.12", "3.13"]
+      - floor

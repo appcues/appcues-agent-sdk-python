@@ -1,0 +1,253 @@
+{
+  "name": "17-export-only-turns",
+  "description": "The only-turns filter (session.id and gen_ai.operation.name) exports the SDK's own turn, model, tool and MCP spans, and drops the app's request span (user.id and session.id), a framework's AI span inside the turn (gen_ai.* only) and a plain span.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "export": true,
+  "export_filter": "only_turns",
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "turns-session-1"
+    },
+    {
+      "call": "start_app_span",
+      "as": "r1",
+      "name": "POST /chat",
+      "attributes": {
+        "user.id": "user-1",
+        "session.id": "turns-session-1"
+      }
+    },
+    {
+      "call": "end_span",
+      "span": "r1"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "Hi"
+    },
+    {
+      "call": "start_app_span",
+      "turn": "t1",
+      "as": "a1",
+      "name": "framework.llm",
+      "attributes": {
+        "gen_ai.operation.name": "chat"
+      }
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "a1"
+    },
+    {
+      "call": "start_app_span",
+      "turn": "t1",
+      "as": "p1",
+      "name": "render"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "p1"
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "c1",
+      "model": "gpt-6.2"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "c1",
+      "output": "Hello"
+    },
+    {
+      "call": "start_tool_call",
+      "turn": "t1",
+      "as": "x1",
+      "name": "lookup"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "x1",
+      "result": {
+        "ok": true
+      }
+    },
+    {
+      "call": "start_mcp_tool_call",
+      "as": "m1",
+      "tool": "list_experiences"
+    },
+    {
+      "call": "end_span",
+      "span": "m1"
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [],
+    "exported": [
+      "chat gpt-6.2",
+      "execute_tool lookup",
+      "invoke_agent",
+      "tools/call list_experiences"
+    ],
+    "requests": [],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "session.id": "turns-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "INTERNAL",
+        "name": "POST /chat",
+        "parent_span_id": null,
+        "scope": "app",
+        "span_id": "<id:1>",
+        "status": {
+          "code": "UNSET"
+        },
+        "trace_id": "<id:2>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat"
+        },
+        "kind": "INTERNAL",
+        "name": "framework.llm",
+        "parent_span_id": "<id:3>",
+        "scope": "app",
+        "span_id": "<id:4>",
+        "status": {
+          "code": "UNSET"
+        },
+        "trace_id": "<id:5>"
+      },
+      {
+        "attributes": {},
+        "kind": "INTERNAL",
+        "name": "render",
+        "parent_span_id": "<id:3>",
+        "scope": "app",
+        "span_id": "<id:6>",
+        "status": {
+          "code": "UNSET"
+        },
+        "trace_id": "<id:5>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.output.messages": "Hello",
+          "gen_ai.request.model": "gpt-6.2",
+          "session.id": "turns-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat gpt-6.2",
+        "parent_span_id": "<id:3>",
+        "scope": "<sdk>",
+        "span_id": "<id:7>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:5>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "ok": true
+            }
+          },
+          "gen_ai.tool.name": "lookup",
+          "session.id": "turns-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "INTERNAL",
+        "name": "execute_tool lookup",
+        "parent_span_id": "<id:3>",
+        "scope": "<sdk>",
+        "span_id": "<id:8>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:5>"
+      },
+      {
+        "attributes": {
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "turns-session-1",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Hi",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "session.id": "turns-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:3>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:5>"
+      },
+      {
+        "attributes": {
+          "channel": "mcp",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "list_experiences",
+          "session.id": "turns-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "tools/call list_experiences",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:9>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:10>"
+      }
+    ]
+  }
+}

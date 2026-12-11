@@ -1,0 +1,7 @@
+# The SDK from this checkout. Install from this folder: pip install -r requirements.txt
+../..
+# A local stand-in for the model and Appcues when their keys are unset. Leave it out of your app.
+../stub
+openai-agents>=0.26
+openinference-instrumentation-openai-agents>=2.8
+python-dotenv>=1

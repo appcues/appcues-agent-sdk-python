@@ -1,0 +1,460 @@
+{
+  "name": "11-usage-shapes",
+  "description": "usage as the model providers return it: each shape mapped to the GenAI usage attributes with input counting every input token, cached ones included; the SDK's own keys winning; unknown or malformed usage sending no usage and one traces error each time.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "Hi"
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "openai-chat",
+      "model": "openai-chat"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "openai-chat",
+      "provider_usage": {
+        "prompt_tokens": 1200,
+        "completion_tokens": 80,
+        "total_tokens": 1280,
+        "prompt_tokens_details": {
+          "cached_tokens": 1000,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 30
+        }
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "openai-responses",
+      "model": "openai-responses"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "openai-responses",
+      "provider_usage": {
+        "input_tokens": 1200,
+        "output_tokens": 80,
+        "total_tokens": 1280,
+        "input_tokens_details": {
+          "cached_tokens": 1000
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 30
+        }
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "anthropic",
+      "model": "anthropic"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "anthropic",
+      "provider_usage": {
+        "input_tokens": 150,
+        "output_tokens": 80,
+        "cache_read_input_tokens": 1000,
+        "cache_creation_input_tokens": 50,
+        "cache_creation": null,
+        "service_tier": "standard"
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "anthropic-no-cache",
+      "model": "anthropic-no-cache"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "anthropic-no-cache",
+      "provider_usage": {
+        "input_tokens": 150,
+        "output_tokens": 80,
+        "cache_read_input_tokens": null,
+        "cache_creation_input_tokens": null
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "langchain",
+      "model": "langchain"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "langchain",
+      "provider_usage": {
+        "input_tokens": 1200,
+        "output_tokens": 80,
+        "total_tokens": 1280,
+        "input_token_details": {
+          "cache_read": 1000,
+          "cache_creation": 50
+        },
+        "output_token_details": {
+          "reasoning": 30
+        }
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "own-keys-win",
+      "model": "own-keys-win"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "own-keys-win",
+      "provider_usage": {
+        "input": 5,
+        "output": 6,
+        "prompt_tokens": 99
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "unknown",
+      "model": "unknown"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "unknown",
+      "provider_usage": {
+        "tokens": 3
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "fractional",
+      "model": "fractional"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "fractional",
+      "provider_usage": {
+        "prompt_tokens": 1.5,
+        "completion_tokens": 2
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "negative",
+      "model": "negative"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "negative",
+      "provider_usage": {
+        "input_tokens": -1,
+        "output_tokens": 2
+      }
+    },
+    {
+      "call": "record",
+      "turn": "t1",
+      "output": "Hello",
+      "provider_usage": {
+        "input_tokens": 150,
+        "output_tokens": 80,
+        "cache_read_input_tokens": 1000,
+        "cache_creation_input_tokens": 50,
+        "cache_creation": null,
+        "service_tier": "standard"
+      }
+    }
+  ],
+  "expected": {
+    "errors": [
+      {
+        "endpoint": "traces",
+        "status": null
+      },
+      {
+        "endpoint": "traces",
+        "status": null
+      },
+      {
+        "endpoint": "traces",
+        "status": null
+      }
+    ],
+    "requests": [],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "openai-chat",
+          "gen_ai.usage.cache_read.input_tokens": 1000,
+          "gen_ai.usage.input_tokens": 1200,
+          "gen_ai.usage.output_tokens": 80,
+          "gen_ai.usage.reasoning.output_tokens": 30,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat openai-chat",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:2>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "openai-responses",
+          "gen_ai.usage.cache_read.input_tokens": 1000,
+          "gen_ai.usage.input_tokens": 1200,
+          "gen_ai.usage.output_tokens": 80,
+          "gen_ai.usage.reasoning.output_tokens": 30,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat openai-responses",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:4>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "anthropic",
+          "gen_ai.usage.cache_creation.input_tokens": 50,
+          "gen_ai.usage.cache_read.input_tokens": 1000,
+          "gen_ai.usage.input_tokens": 1200,
+          "gen_ai.usage.output_tokens": 80,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat anthropic",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:5>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "anthropic-no-cache",
+          "gen_ai.usage.input_tokens": 150,
+          "gen_ai.usage.output_tokens": 80,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat anthropic-no-cache",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:6>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "langchain",
+          "gen_ai.usage.cache_creation.input_tokens": 50,
+          "gen_ai.usage.cache_read.input_tokens": 1000,
+          "gen_ai.usage.input_tokens": 1200,
+          "gen_ai.usage.output_tokens": 80,
+          "gen_ai.usage.reasoning.output_tokens": 30,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat langchain",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:7>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "own-keys-win",
+          "gen_ai.usage.input_tokens": 5,
+          "gen_ai.usage.output_tokens": 6,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat own-keys-win",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:8>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "unknown",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat unknown",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:9>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "fractional",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat fractional",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:10>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "negative",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat negative",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:11>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Hi",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.output.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Hello",
+                    "type": "text"
+                  }
+                ],
+                "role": "assistant"
+              }
+            ]
+          },
+          "gen_ai.usage.cache_creation.input_tokens": 50,
+          "gen_ai.usage.cache_read.input_tokens": 1000,
+          "gen_ai.usage.input_tokens": 1200,
+          "gen_ai.usage.output_tokens": 80,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:1>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      }
+    ]
+  }
+}

@@ -1,0 +1,182 @@
+{
+  "name": "01-identify-and-group",
+  "description": "identify writes the profile and group writes the group, one request each, with only the caller's properties; session sends nothing; track carries the session's id and group, and its own timestamp; track inside the session's turn carries the turn's trace id, and outside a turn none; every write sends the app key; the user id goes in the body as given.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user 1/é",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+      "group_id": "acme"
+    },
+    {
+      "call": "identify",
+      "user_id": "user 1/é",
+      "properties": {
+        "plan": "pro",
+        "seats": 5
+      }
+    },
+    {
+      "call": "group",
+      "user_id": "user 1/é",
+      "group_id": "acme",
+      "properties": {
+        "tier": "enterprise"
+      }
+    },
+    {
+      "call": "track",
+      "name": "Report Viewed",
+      "properties": {
+        "report": "weekly"
+      }
+    },
+    {
+      "call": "session",
+      "user_id": "user 1/é",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b"
+    },
+    {
+      "call": "track",
+      "name": "Signed Out",
+      "properties": {}
+    },
+    {
+      "call": "with_turn",
+      "as": "t1"
+    },
+    {
+      "call": "track",
+      "turn": "t1",
+      "name": "Answer Copied",
+      "properties": {
+        "length": 120
+      }
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [],
+    "requests": [
+      {
+        "body": {
+          "properties": {
+            "plan": "pro",
+            "seats": 5
+          },
+          "user_id": "user 1/é"
+        },
+        "endpoint": "identify",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/identify"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "properties": {
+            "tier": "enterprise"
+          },
+          "user_id": "user 1/é"
+        },
+        "endpoint": "group",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/group"
+      },
+      {
+        "body": {
+          "attributes": {
+            "report": "weekly"
+          },
+          "group_id": "acme",
+          "name": "Report Viewed",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "timestamp": "<time>",
+          "user_id": "user 1/é"
+        },
+        "endpoint": "track",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/track"
+      },
+      {
+        "body": {
+          "attributes": {},
+          "name": "Signed Out",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "timestamp": "<time>",
+          "user_id": "user 1/é"
+        },
+        "endpoint": "track",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/track"
+      },
+      {
+        "body": {
+          "attributes": {
+            "length": 120
+          },
+          "name": "Answer Copied",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "timestamp": "<time>",
+          "trace_id": "<id:1>",
+          "user_id": "user 1/é"
+        },
+        "endpoint": "track",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/track"
+      }
+    ],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "gen_ai.operation.name": "invoke_agent",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user 1/é"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:2>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:1>"
+      }
+    ]
+  }
+}

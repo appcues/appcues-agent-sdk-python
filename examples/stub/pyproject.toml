@@ -1,0 +1,12 @@
+# A local stand-in for the model and for Appcues, shared by the examples. Not part of the SDK.
+[project]
+name = "example-stub"
+version = "0.0.0"
+requires-python = ">=3.11"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["example_stub"]

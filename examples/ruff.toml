@@ -1,0 +1,6 @@
+# The examples read as an app would: the SDK, the stub and the model clients are third-party
+# packages there (ruff would take openai/ and anthropic/ here for first-party ones).
+extend = "../pyproject.toml"
+
+[lint.isort]
+known-third-party = ["agents", "anthropic", "appcues_agent", "example_stub", "fastapi", "openai"]

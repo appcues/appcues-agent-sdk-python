@@ -1,0 +1,510 @@
+{
+  "name": "08-fail-open",
+  "description": "Fail open, one request each and never retried: a context call that gets a 500, a 429, a timeout or a body that isn't JSON returns no items and the state it was passed; a 200 with state null returns state null; a failed tool call returns the unavailable text; a write that gets a 400 tells onError its endpoint and status, and is not retried.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "responses": {
+    "context": [
+      {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "exp-imm-1",
+              "type": "immediate",
+              "body": "Mention the webinar on Thursday. Café ☕ included."
+            },
+            {
+              "id": "exp-cond-1",
+              "type": "conditional",
+              "condition": "User asks about invoices | billing\nor refunds"
+            }
+          ],
+          "state": "1.state-a"
+        }
+      },
+      {
+        "status": 500,
+        "body": {
+          "message": "boom"
+        }
+      },
+      {
+        "status": 429,
+        "body": {
+          "message": "slow down"
+        }
+      },
+      {
+        "timeout": true
+      },
+      {
+        "status": 200,
+        "raw": "not json{"
+      },
+      {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "exp-imm-3",
+              "type": "immediate",
+              "body": "Support is closed on Friday."
+            }
+          ],
+          "state": null
+        }
+      }
+    ],
+    "tool": [
+      {
+        "status": 500,
+        "body": {
+          "message": "boom"
+        }
+      },
+      {
+        "status": 503,
+        "body": {
+          "message": "unavailable"
+        }
+      },
+      {
+        "timeout": true
+      },
+      {
+        "status": 200,
+        "raw": "<html>"
+      },
+      {
+        "status": 200,
+        "body": {
+          "is_error": false
+        }
+      }
+    ],
+    "identify": [
+      {
+        "status": 400,
+        "body": {
+          "message": "invalid properties"
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b"
+    },
+    {
+      "call": "context"
+    },
+    {
+      "call": "context",
+      "state": "1.state-a"
+    },
+    {
+      "call": "context",
+      "state": "1.state-a"
+    },
+    {
+      "call": "context",
+      "state": "1.state-a"
+    },
+    {
+      "call": "context",
+      "state": "1.state-a"
+    },
+    {
+      "call": "context",
+      "state": "1.state-a"
+    },
+    {
+      "call": "handle_tool_call",
+      "arguments": {
+        "action": "load",
+        "experience_id": "exp-fail-500",
+        "name": null,
+        "attributes": null,
+        "properties": null
+      }
+    },
+    {
+      "call": "handle_tool_call",
+      "arguments": {
+        "action": "load",
+        "experience_id": "exp-fail-503",
+        "name": null,
+        "attributes": null,
+        "properties": null
+      }
+    },
+    {
+      "call": "handle_tool_call",
+      "arguments": {
+        "action": "load",
+        "experience_id": "exp-fail-timeout",
+        "name": null,
+        "attributes": null,
+        "properties": null
+      }
+    },
+    {
+      "call": "handle_tool_call",
+      "arguments": {
+        "action": "load",
+        "experience_id": "exp-fail-not-json",
+        "name": null,
+        "attributes": null,
+        "properties": null
+      }
+    },
+    {
+      "call": "handle_tool_call",
+      "arguments": {
+        "action": "load",
+        "experience_id": "exp-fail-no-text",
+        "name": null,
+        "attributes": null,
+        "properties": null
+      }
+    },
+    {
+      "call": "identify",
+      "user_id": "user-1",
+      "properties": {
+        "plan": "pro"
+      }
+    }
+  ],
+  "expected": {
+    "errors": [
+      {
+        "endpoint": "context",
+        "status": 500
+      },
+      {
+        "endpoint": "context",
+        "status": 429
+      },
+      {
+        "endpoint": "context",
+        "status": null
+      },
+      {
+        "endpoint": "context",
+        "status": 200
+      },
+      {
+        "endpoint": "tool",
+        "status": 500
+      },
+      {
+        "endpoint": "tool",
+        "status": 503
+      },
+      {
+        "endpoint": "tool",
+        "status": null
+      },
+      {
+        "endpoint": "tool",
+        "status": 200
+      },
+      {
+        "endpoint": "tool",
+        "status": 200
+      },
+      {
+        "endpoint": "identify",
+        "status": 400
+      }
+    ],
+    "requests": [
+      {
+        "body": {
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": null,
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": "1.state-a",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": "1.state-a",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": "1.state-a",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": "1.state-a",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": "1.state-a",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "arguments": {
+            "action": "load",
+            "attributes": null,
+            "experience_id": "exp-fail-500",
+            "name": null,
+            "properties": null
+          },
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "tool",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/tools/appcues_agent_context"
+      },
+      {
+        "body": {
+          "arguments": {
+            "action": "load",
+            "attributes": null,
+            "experience_id": "exp-fail-503",
+            "name": null,
+            "properties": null
+          },
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "tool",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/tools/appcues_agent_context"
+      },
+      {
+        "body": {
+          "arguments": {
+            "action": "load",
+            "attributes": null,
+            "experience_id": "exp-fail-timeout",
+            "name": null,
+            "properties": null
+          },
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "tool",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/tools/appcues_agent_context"
+      },
+      {
+        "body": {
+          "arguments": {
+            "action": "load",
+            "attributes": null,
+            "experience_id": "exp-fail-not-json",
+            "name": null,
+            "properties": null
+          },
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "tool",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/tools/appcues_agent_context"
+      },
+      {
+        "body": {
+          "arguments": {
+            "action": "load",
+            "attributes": null,
+            "experience_id": "exp-fail-no-text",
+            "name": null,
+            "properties": null
+          },
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "tool",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/tools/appcues_agent_context"
+      },
+      {
+        "body": {
+          "properties": {
+            "plan": "pro"
+          },
+          "user_id": "user-1"
+        },
+        "endpoint": "identify",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/identify"
+      }
+    ],
+    "results": [
+      null,
+      {
+        "conditional": [
+          {
+            "condition": "User asks about invoices | billing\nor refunds",
+            "id": "exp-cond-1"
+          }
+        ],
+        "immediate": [
+          {
+            "body": "Mention the webinar on Thursday. Café ☕ included.",
+            "id": "exp-imm-1"
+          }
+        ],
+        "state": "1.state-a",
+        "text": "<instruction>\nMention the webinar on Thursday. Café ☕ included.\n</instruction>\n\n<loadable_context>\nMore instructions for this chat, loaded when their criteria match: call `appcues_agent_context` with action `load` and the id as `experience_id`. Do not invent ids.\n\n| id | criteria |\n| --- | --- |\n| exp-cond-1 | User asks about invoices \\| billing or refunds |\n</loadable_context>",
+        "trace_id": null
+      },
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "1.state-a",
+        "text": "",
+        "trace_id": null
+      },
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "1.state-a",
+        "text": "",
+        "trace_id": null
+      },
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "1.state-a",
+        "text": "",
+        "trace_id": null
+      },
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "1.state-a",
+        "text": "",
+        "trace_id": null
+      },
+      {
+        "conditional": [],
+        "immediate": [
+          {
+            "body": "Support is closed on Friday.",
+            "id": "exp-imm-3"
+          }
+        ],
+        "state": null,
+        "text": "<instruction>\nSupport is closed on Friday.\n</instruction>",
+        "trace_id": null
+      },
+      {
+        "is_error": true,
+        "text": "Appcues context is unavailable right now. Continue without it."
+      },
+      {
+        "is_error": true,
+        "text": "Appcues context is unavailable right now. Continue without it."
+      },
+      {
+        "is_error": true,
+        "text": "Appcues context is unavailable right now. Continue without it."
+      },
+      {
+        "is_error": true,
+        "text": "Appcues context is unavailable right now. Continue without it."
+      },
+      {
+        "is_error": true,
+        "text": "Appcues context is unavailable right now. Continue without it."
+      },
+      null
+    ],
+    "spans": []
+  }
+}

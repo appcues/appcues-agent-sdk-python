@@ -1,0 +1,174 @@
+{
+  "name": "12-disabled-no-key",
+  "description": "No app key gives a disabled client, silently. The turn's function runs; context returns no items and the state passed; the tool says unavailable; identify, group, track, client track and score send nothing; no span is started. Nothing is reported, even for values it would otherwise report (an empty user id, an all-zero trace id, unknown usage).",
+  "client": {},
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "disabled-session-1",
+      "group_id": "acme"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "Hi"
+    },
+    {
+      "call": "context",
+      "turn": "t1",
+      "state": "1.s"
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "c1",
+      "model": "gpt-6.2"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "c1",
+      "output": "Hello",
+      "usage": {
+        "input": 12,
+        "output": 3
+      }
+    },
+    {
+      "call": "start_tool_call",
+      "turn": "t1",
+      "as": "x1",
+      "name": "lookup"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "x1",
+      "result": {
+        "ok": true
+      }
+    },
+    {
+      "call": "record",
+      "turn": "t1",
+      "output": "Hello",
+      "provider_usage": {
+        "weird_tokens": 5
+      }
+    },
+    {
+      "call": "context",
+      "state": "2.s",
+      "properties": {
+        "plan": "pro"
+      }
+    },
+    {
+      "call": "handle_tool_call",
+      "arguments": {
+        "action": "load",
+        "experience_id": "exp-1"
+      }
+    },
+    {
+      "call": "identify",
+      "user_id": "user-1",
+      "properties": {
+        "plan": "pro"
+      }
+    },
+    {
+      "call": "identify",
+      "user_id": ""
+    },
+    {
+      "call": "group",
+      "user_id": "user-1",
+      "group_id": "acme",
+      "properties": {
+        "tier": "enterprise"
+      }
+    },
+    {
+      "call": "client_track",
+      "user_id": "user-1",
+      "name": "Invoice Paid",
+      "properties": {
+        "amount": 120
+      }
+    },
+    {
+      "call": "track",
+      "name": "Report Viewed",
+      "properties": {
+        "report": "weekly"
+      }
+    },
+    {
+      "call": "score",
+      "name": "helpful",
+      "value": true
+    },
+    {
+      "call": "score",
+      "name": "helpful",
+      "value": true,
+      "trace_id": "00000000000000000000000000000000"
+    },
+    {
+      "call": "start_mcp_tool_call",
+      "as": "m1",
+      "tool": "list_experiences"
+    },
+    {
+      "call": "end_span",
+      "span": "m1",
+      "result": {
+        "count": 1
+      }
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [],
+    "requests": [],
+    "results": [
+      null,
+      null,
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "1.s",
+        "text": "",
+        "trace_id": null
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "2.s",
+        "text": "",
+        "trace_id": null
+      },
+      {
+        "is_error": true,
+        "text": "Appcues context is unavailable right now. Continue without it."
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": []
+  }
+}

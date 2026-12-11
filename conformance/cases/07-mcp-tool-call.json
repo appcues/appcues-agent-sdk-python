@@ -1,0 +1,198 @@
+{
+  "name": "07-mcp-tool-call",
+  "description": "An MCP server's tool call on the session: a tools/call SERVER span with the channel, client name and version, protocol version, user, session and group Appcues' MCP analytics read, on its own trace, or a child of the active span inside a turn; an empty version is left out; no request is sent.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "mcp-session-1",
+      "group_id": "acme"
+    },
+    {
+      "call": "start_mcp_tool_call",
+      "as": "c1",
+      "tool": "list_experiences",
+      "client_name": "claude-ai",
+      "client_version": "1.4.0",
+      "protocol_version": "2025-06-18",
+      "arguments": {
+        "limit": 5
+      },
+      "metadata": {
+        "account": "acme"
+      }
+    },
+    {
+      "call": "end_span",
+      "span": "c1",
+      "result": {
+        "count": 5
+      }
+    },
+    {
+      "call": "start_mcp_tool_call",
+      "as": "c2",
+      "tool": "get_experience",
+      "client_version": "",
+      "protocol_version": null
+    },
+    {
+      "call": "fail_span",
+      "span": "c2",
+      "error": "Not found"
+    },
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "mcp-session-2"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "List them"
+    },
+    {
+      "call": "start_mcp_tool_call",
+      "turn": "t1",
+      "as": "c3",
+      "tool": "list_experiences"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "c3",
+      "result": {
+        "count": 0
+      }
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [],
+    "requests": [],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "appcues.group_id": "acme",
+          "channel": "mcp",
+          "clientName": "claude-ai",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.call.arguments": {
+            "$json": {
+              "limit": 5
+            }
+          },
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "count": 5
+            }
+          },
+          "gen_ai.tool.name": "list_experiences",
+          "mcp.client.version": "1.4.0",
+          "mcp.protocol.version": "2025-06-18",
+          "metadata.account": "acme",
+          "session.id": "mcp-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "tools/call list_experiences",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:1>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:2>"
+      },
+      {
+        "attributes": {
+          "appcues.group_id": "acme",
+          "channel": "mcp",
+          "error.type": "_OTHER",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_experience",
+          "session.id": "mcp-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "tools/call get_experience",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:3>",
+        "status": {
+          "code": "ERROR",
+          "message": "Not found"
+        },
+        "trace_id": "<id:4>"
+      },
+      {
+        "attributes": {
+          "channel": "mcp",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "count": 0
+            }
+          },
+          "gen_ai.tool.name": "list_experiences",
+          "session.id": "mcp-session-2",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "tools/call list_experiences",
+        "parent_span_id": "<id:5>",
+        "scope": "<sdk>",
+        "span_id": "<id:6>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:7>"
+      },
+      {
+        "attributes": {
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "mcp-session-2",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "List them",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "session.id": "mcp-session-2",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:5>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:7>"
+      }
+    ]
+  }
+}

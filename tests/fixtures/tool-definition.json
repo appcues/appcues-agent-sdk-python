@@ -1,0 +1,100 @@
+{
+  "name": "appcues_agent_context",
+  "description": "Read and update Appcues' context for this chat's user. Events and properties you record shape what context is available later.\n\n- load: fetch context by experience_id. Only ids from the library. Do not invent ids.\n- track: event name exactly as given. Only a name the user or loaded context explicitly requested. Do not invent names.\n- update_profile: property keys exactly as given. Only keys the user or loaded context explicitly requested. Do not invent keys.\n",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "description": "load extra context, track an event, or update properties",
+        "enum": [
+          "load",
+          "track",
+          "update_profile",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "attributes": {
+        "description": "Optional scalar attributes for action track",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "experience_id": {
+        "description": "Context id for action load",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "Event name for action track, exactly as requested. Do not invent names.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "properties": {
+        "description": "User properties for action update_profile. Keys exactly as requested. Do not invent keys.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "action",
+      "experience_id",
+      "name",
+      "attributes",
+      "properties"
+    ],
+    "type": "object"
+  }
+}

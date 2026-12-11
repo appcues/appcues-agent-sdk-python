@@ -1,0 +1,138 @@
+{
+  "name": "16-export-filter-throws",
+  "description": "An export filter that raises: no span is exported, the app's other processors still see every span, nothing raises in the app, and there is one traces report for each span it was given.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "export": true,
+  "export_filter": "throws",
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "filter-session-1"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "Hi"
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "c1",
+      "model": "gpt-6.2"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "c1",
+      "output": "Hello"
+    },
+    {
+      "call": "start_mcp_tool_call",
+      "as": "m1",
+      "tool": "list_experiences"
+    },
+    {
+      "call": "end_span",
+      "span": "m1"
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [
+      {
+        "endpoint": "traces",
+        "status": null
+      },
+      {
+        "endpoint": "traces",
+        "status": null
+      },
+      {
+        "endpoint": "traces",
+        "status": null
+      }
+    ],
+    "exported": [],
+    "requests": [],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.output.messages": "Hello",
+          "gen_ai.request.model": "gpt-6.2",
+          "session.id": "filter-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat gpt-6.2",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:2>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "filter-session-1",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Hi",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "session.id": "filter-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:1>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "channel": "mcp",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "list_experiences",
+          "session.id": "filter-session-1",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "tools/call list_experiences",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:4>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:5>"
+      }
+    ]
+  }
+}

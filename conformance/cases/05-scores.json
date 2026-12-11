@@ -1,0 +1,173 @@
+{
+  "name": "05-scores",
+  "description": "Scores on a turn, a span and the session: boolean, numeric and categorical, with source, scorer and comment, and a user withdrawing their rating. Each is one request with the score's fields, the session's id and group, and its own timestamp; a boolean value goes as the JSON boolean, never 1 or 0.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+      "group_id": "acme"
+    },
+    {
+      "call": "score",
+      "name": "user_feedback",
+      "trace_id": "0af7651916cd43dd8448eb211c80319c",
+      "value": true,
+      "label": "up",
+      "source": "user"
+    },
+    {
+      "call": "score",
+      "name": "helpfulness",
+      "trace_id": "0af7651916cd43dd8448eb211c80319c",
+      "span_id": "00f067aa0ba902b7",
+      "value": 0.8,
+      "source": "llm_judge",
+      "scorer": "judge-v2",
+      "comment": "Answered fully."
+    },
+    {
+      "call": "score",
+      "name": "topic",
+      "label": "billing"
+    },
+    {
+      "call": "score",
+      "name": "resolved",
+      "value": false,
+      "data_type": "boolean",
+      "source": "human_review",
+      "scorer": "reviewer@example.com"
+    },
+    {
+      "call": "score",
+      "name": "user_feedback",
+      "trace_id": "0af7651916cd43dd8448eb211c80319c",
+      "source": "user",
+      "retract": true
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [],
+    "requests": [
+      {
+        "body": {
+          "data_type": "boolean",
+          "group_id": "acme",
+          "label": "up",
+          "name": "user_feedback",
+          "scorer": "user-1",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "source": "user",
+          "timestamp": "<time>",
+          "trace_id": "0af7651916cd43dd8448eb211c80319c",
+          "user_id": "user-1",
+          "value": true
+        },
+        "endpoint": "score",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/score"
+      },
+      {
+        "body": {
+          "comment": "Answered fully.",
+          "data_type": "numeric",
+          "group_id": "acme",
+          "name": "helpfulness",
+          "scorer": "judge-v2",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "source": "llm_judge",
+          "span_id": "00f067aa0ba902b7",
+          "timestamp": "<time>",
+          "trace_id": "0af7651916cd43dd8448eb211c80319c",
+          "user_id": "user-1",
+          "value": 0.8
+        },
+        "endpoint": "score",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/score"
+      },
+      {
+        "body": {
+          "data_type": "categorical",
+          "group_id": "acme",
+          "label": "billing",
+          "name": "topic",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "source": "api",
+          "timestamp": "<time>",
+          "user_id": "user-1"
+        },
+        "endpoint": "score",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/score"
+      },
+      {
+        "body": {
+          "data_type": "boolean",
+          "group_id": "acme",
+          "name": "resolved",
+          "scorer": "reviewer@example.com",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "source": "human_review",
+          "timestamp": "<time>",
+          "user_id": "user-1",
+          "value": false
+        },
+        "endpoint": "score",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/score"
+      },
+      {
+        "body": {
+          "data_type": "categorical",
+          "group_id": "acme",
+          "name": "user_feedback",
+          "retract": true,
+          "scorer": "user-1",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "source": "user",
+          "timestamp": "<time>",
+          "trace_id": "0af7651916cd43dd8448eb211c80319c",
+          "user_id": "user-1"
+        },
+        "endpoint": "score",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/score"
+      }
+    ],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": []
+  }
+}

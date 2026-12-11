@@ -1,0 +1,329 @@
+{
+  "name": "02-context-across-turns",
+  "description": "context across turns: the app passes each turn the state the last call returned, and each call returns only its own items and the new state; the text, url, properties and group_id, the turn's traceparent (or the one given, or none outside a turn), and items of an unknown type skipped.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "responses": {
+    "context": [
+      {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "exp-imm-1",
+              "type": "immediate",
+              "body": "Mention the webinar on Thursday. Café ☕ included."
+            },
+            {
+              "id": "exp-cond-1",
+              "type": "conditional",
+              "condition": "User asks about invoices | billing\nor refunds"
+            },
+            {
+              "id": "exp-car-1",
+              "type": "carousel",
+              "body": "Carousel body",
+              "slides": []
+            }
+          ],
+          "state": "1.state-a",
+          "extra": true
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "exp-imm-2",
+              "type": "immediate",
+              "body": "Support is closed on Friday."
+            }
+          ],
+          "state": "1.state-b",
+          "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "items": [],
+          "state": "1.state-b"
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+      "group_id": "acme"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "How do I add seats? 🙂",
+      "metadata": {
+        "channel": "web"
+      }
+    },
+    {
+      "call": "context",
+      "turn": "t1",
+      "url": "https://app.example.com/billing",
+      "properties": {
+        "plan": "pro"
+      }
+    },
+    {
+      "call": "record",
+      "turn": "t1",
+      "output": "Go to Settings > Seats.",
+      "model": "gpt-6.2",
+      "provider": "openai",
+      "usage": {
+        "input": 1200,
+        "output": 80,
+        "cache_read": 1000,
+        "cache_write": 0,
+        "reasoning": 20
+      },
+      "cost": 0.0042,
+      "tools": [
+        "search",
+        "search",
+        "lookup"
+      ],
+      "metadata": {
+        "plan": "pro"
+      }
+    },
+    {
+      "call": "with_turn",
+      "as": "t2",
+      "input": "Thanks"
+    },
+    {
+      "call": "context",
+      "state": "1.state-a",
+      "turn": "t2",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    {
+      "call": "record",
+      "turn": "t2",
+      "output": "You're welcome."
+    },
+    {
+      "call": "context",
+      "state": "1.state-b"
+    }
+  ],
+  "expected": {
+    "errors": [],
+    "requests": [
+      {
+        "body": {
+          "group_id": "acme",
+          "properties": {
+            "plan": "pro"
+          },
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": null,
+          "traceparent": "00-<id:1>-<id:2>-<flags>",
+          "url": "https://app.example.com/billing",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": "1.state-a",
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "state": "1.state-b",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      }
+    ],
+    "results": [
+      null,
+      null,
+      {
+        "conditional": [
+          {
+            "condition": "User asks about invoices | billing\nor refunds",
+            "id": "exp-cond-1"
+          }
+        ],
+        "immediate": [
+          {
+            "body": "Mention the webinar on Thursday. Café ☕ included.",
+            "id": "exp-imm-1"
+          }
+        ],
+        "state": "1.state-a",
+        "text": "<instruction>\nMention the webinar on Thursday. Café ☕ included.\n</instruction>\n\n<loadable_context>\nMore instructions for this chat, loaded when their criteria match: call `appcues_agent_context` with action `load` and the id as `experience_id`. Do not invent ids.\n\n| id | criteria |\n| --- | --- |\n| exp-cond-1 | User asks about invoices \\| billing or refunds |\n</loadable_context>",
+        "trace_id": "<id:1>"
+      },
+      null,
+      null,
+      {
+        "conditional": [],
+        "immediate": [
+          {
+            "body": "Support is closed on Friday.",
+            "id": "exp-imm-2"
+          }
+        ],
+        "state": "1.state-b",
+        "text": "<instruction>\nSupport is closed on Friday.\n</instruction>",
+        "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+      },
+      null,
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "1.state-b",
+        "text": "",
+        "trace_id": null
+      }
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "appcues.group_id": "acme",
+          "appcues.usage.cost_usd": 0.0042,
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "How do I add seats? 🙂",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.output.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Go to Settings > Seats.",
+                    "type": "text"
+                  }
+                ],
+                "role": "assistant"
+              }
+            ]
+          },
+          "gen_ai.provider.name": "openai",
+          "gen_ai.request.model": "gpt-6.2",
+          "gen_ai.usage.cache_creation.input_tokens": 0,
+          "gen_ai.usage.cache_read.input_tokens": 1000,
+          "gen_ai.usage.input_tokens": 1200,
+          "gen_ai.usage.output_tokens": 80,
+          "gen_ai.usage.reasoning.output_tokens": 20,
+          "metadata.channel": "web",
+          "metadata.plan": "pro",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "toolsUsed": [
+            "search",
+            "lookup"
+          ],
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:2>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:1>"
+      },
+      {
+        "attributes": {
+          "appcues.group_id": "acme",
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Thanks",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.output.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "You're welcome.",
+                    "type": "text"
+                  }
+                ],
+                "role": "assistant"
+              }
+            ]
+          },
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:3>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:4>"
+      }
+    ]
+  }
+}

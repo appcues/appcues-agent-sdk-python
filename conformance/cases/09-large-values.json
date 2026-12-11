@@ -1,0 +1,559 @@
+{
+  "name": "09-large-values",
+  "description": "Large values go as given: the turn's input and output, a model call's input and output, tool arguments and results, and long metadata strings are sent whole, and so is every metadata key.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": {
+        "$repeat": [
+          "question ",
+          9000
+        ]
+      },
+      "metadata": {
+        "$keys": 60
+      }
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "m1",
+      "model": "gpt-6.2",
+      "input": {
+        "$messages": [
+          40,
+          {
+            "$repeat": [
+              "context ☕ ",
+              300
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "m1",
+      "output": {
+        "$repeat": [
+          "a",
+          3000
+        ]
+      }
+    },
+    {
+      "call": "start_tool_call",
+      "turn": "t1",
+      "as": "tool1",
+      "name": "search",
+      "arguments": {
+        "q": {
+          "$repeat": [
+            "b",
+            3000
+          ]
+        }
+      }
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "tool1",
+      "result": {
+        "$repeat": [
+          "résultat ",
+          400
+        ]
+      },
+      "metadata": {
+        "long": {
+          "$repeat": [
+            "m",
+            600
+          ]
+        }
+      }
+    },
+    {
+      "call": "record",
+      "turn": "t1",
+      "output": {
+        "$repeat": [
+          "reply ✓ ",
+          12000
+        ]
+      }
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [],
+    "requests": [],
+    "results": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "b88bd9395ab50a042ee5aac05ec930bb0aeba72999a6900ca5a2931e0ca95028"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "f283ac8564ab6b31065a6af6636ca60f6a2c41dd6cd319a6b513cfc61d2a882f"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "2595b096f537b7278cd84e7d05f41bd96404fb3d6f6ff245745e4b13cc6c0968"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "af119dbbb27837bb5bf625879a64424f2d0b57315a79a8fa2ea70cb19332cf56"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "4f59bd3d7729599b216c9520c1004b515f9bd1abaae93bb3372eb0785561f6e4"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "84f5ce448c19c188ea8c91a8716557af0841d9bc40ee36ecf8d4351de74d24d9"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "837fdba1c53ebdba0d36bc09de4b5ca1a1008ca6f881a7acfa43d50057eb1dc5"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "23a6e82b655ca49694a6af4712dbf32f0f913c40cfba97a5666f32fce41aa2fb"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "41aa245ce42cfe2331199fef9fb96785f6e52bc86438d8c4f2285cfa8ee92299"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3603,
+                  "$sha256": "76bcef5446aa35cb1e43934fe68beb40aca6d7fec6a1ce95d9ec6e3600f1cdf7"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "c39e2278377afc1ad48c4e9943103cc362e450dc5ba1a7ab75576852ffd7f993"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "2d8e1031f8b6ed95f5848097d18a69ea49708520cbb852f1064be1ef6b891cb0"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "71285ad78391d9f6de455c6b83b71681a5b718f8a7d770916cb2654eaaf6be61"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "a2026e28232452d88647319e4113fbc6a4441cfad8c80ddb6cd229eb87b25ea0"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "5b9c991372572f02603833be85d02bb7ad5726c5b069ca96836a7d1a27c53ab4"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "0103123e0ee662baec3fb5256cd9adc0dbf20b6e5a128adb0ab54f9688b63acf"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "4723be4d00339e7fd78c37001af736546c65863756f5273761aec652bad254a6"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "fd9bfea35510b2b6f6215a45d944389df427aaca972ab290c99907b4d2e20eff"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "3e6b6c9c820ba013c86941a6ee4853057d8687937ac90ce4e9d87e555e61c039"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "8964cdd327d51b0203478db981ef3c0bc85142d55f70f1754825c9a3aa435913"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "dc540aab2e4d15a1b5db77b3ecd003eb872aab99f2a365dffdc19ac390158625"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "80b7098371800f5eafecac09c1cfd83b87a37a41af1c654873df05ad366c4520"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "30d69364a167029dbd70bdddf0a0c53247603adb2811f3bcb00430c636fe37ea"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "693f8bbe1476d193fb6addaa557060f10125d853299a76e573ae1aed88ba073c"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "2cd47b158d4562ba5a71eafa932dc692474c161b2b62f435c19faff4c89157bb"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "0699208587c6f786785935f4c61b4fe8e5406e4d08372aba3c203c0e2613cb17"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "727ceef2168c01a2e86c75e5b98eeba25f9251211226c36054ba3c81f830791f"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "59d2419738f69374ccb96f780d16123205a466a9ec3b39ff7afd2eea25aca6ab"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "af64b241f3988cb6008515b71c75d125468e27700b50221cb9cb88e5f93a6bc7"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "c7a1ba9e10ee86410a60c91e7f8bf76beec0f1d0e558fbcc7ada3b833c1f94af"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "c443b2a58f5ad5a9c6ed7837db59550b73174a87a3c06726b0ca37e0fb8fe392"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "8de7a2afaa9d239e83e34107ce8ba537e2ba0b7c9f86189838689ae0763f01b3"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "f0d1daf50bf2b7e210e4ad708c36c2705360b68d8e3af78d08b67ead0ec4e1b4"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "48c388f67a881f7842007717640e31d8698af780baac4886ab0683ccfe30f096"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "e001db318fef81685b3d00fa20ff740a436d58188af21b1f23158c1b6f028658"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "d04022b95278ad36c9b3687adbb87e6ee2131a2616c29c675a961bb4f725f81f"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "01166f5fd8b5ee65b3e2ccc7f6baa0e855d841730516ca716646de40cde772d9"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "91f621fed73f275ccc408e8127715e03b7b6d07bf622f0652ddb49e665511331"
+                },
+                "role": "assistant"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "d075f1f2aeffeba0496b6f3d1e8ce9b6ef852955ff963cfcff5f96f5cc6dbc60"
+                },
+                "role": "user"
+              },
+              {
+                "content": {
+                  "$bytes": 3604,
+                  "$sha256": "63a5e3ceb501bdb17a6a664f51813917908102aae1a8c474ebf1f1035a6904f2"
+                },
+                "role": "assistant"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "chat",
+          "gen_ai.output.messages": {
+            "$bytes": 3000,
+            "$sha256": "556ac82f23f64d2f41b3fb3b9a171791364021aa95c0af6df9e2b5e1d88c8038"
+          },
+          "gen_ai.request.model": "gpt-6.2",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "CLIENT",
+        "name": "chat gpt-6.2",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:2>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.call.arguments": {
+            "$json": {
+              "q": {
+                "$bytes": 3000,
+                "$sha256": "eb8b4d8da039a9fda06ddfdf6958259b8bc021341de313f54d81501b711a7726"
+              }
+            }
+          },
+          "gen_ai.tool.call.result": {
+            "$bytes": 4000,
+            "$sha256": "968cdcc1e4d2dc0eb33a6deb64cf01f778fe1967bd15c9005400e59fbb2a0781"
+          },
+          "gen_ai.tool.name": "search",
+          "metadata.long": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "INTERNAL",
+        "name": "execute_tool search",
+        "parent_span_id": "<id:1>",
+        "scope": "<sdk>",
+        "span_id": "<id:4>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      },
+      {
+        "attributes": {
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": {
+                      "$bytes": 81000,
+                      "$sha256": "6ac5798781b9740e86ad22a68dd49d4b3399e61dea663f7408fd389a6b17a0b6"
+                    },
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.output.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": {
+                      "$bytes": 120000,
+                      "$sha256": "d6b244c3eb0831d67109eb983ad7a981e213fe862f65ff9e44f856f5b9d48d55"
+                    },
+                    "type": "text"
+                  }
+                ],
+                "role": "assistant"
+              }
+            ]
+          },
+          "metadata.k00": 0,
+          "metadata.k01": 1,
+          "metadata.k02": 2,
+          "metadata.k03": 3,
+          "metadata.k04": 4,
+          "metadata.k05": 5,
+          "metadata.k06": 6,
+          "metadata.k07": 7,
+          "metadata.k08": 8,
+          "metadata.k09": 9,
+          "metadata.k10": 10,
+          "metadata.k11": 11,
+          "metadata.k12": 12,
+          "metadata.k13": 13,
+          "metadata.k14": 14,
+          "metadata.k15": 15,
+          "metadata.k16": 16,
+          "metadata.k17": 17,
+          "metadata.k18": 18,
+          "metadata.k19": 19,
+          "metadata.k20": 20,
+          "metadata.k21": 21,
+          "metadata.k22": 22,
+          "metadata.k23": 23,
+          "metadata.k24": 24,
+          "metadata.k25": 25,
+          "metadata.k26": 26,
+          "metadata.k27": 27,
+          "metadata.k28": 28,
+          "metadata.k29": 29,
+          "metadata.k30": 30,
+          "metadata.k31": 31,
+          "metadata.k32": 32,
+          "metadata.k33": 33,
+          "metadata.k34": 34,
+          "metadata.k35": 35,
+          "metadata.k36": 36,
+          "metadata.k37": 37,
+          "metadata.k38": 38,
+          "metadata.k39": 39,
+          "metadata.k40": 40,
+          "metadata.k41": 41,
+          "metadata.k42": 42,
+          "metadata.k43": 43,
+          "metadata.k44": 44,
+          "metadata.k45": 45,
+          "metadata.k46": 46,
+          "metadata.k47": 47,
+          "metadata.k48": 48,
+          "metadata.k49": 49,
+          "metadata.k50": 50,
+          "metadata.k51": 51,
+          "metadata.k52": 52,
+          "metadata.k53": 53,
+          "metadata.k54": 54,
+          "metadata.k55": 55,
+          "metadata.k56": 56,
+          "metadata.k57": 57,
+          "metadata.k58": 58,
+          "metadata.k59": 59,
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:1>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:3>"
+      }
+    ]
+  }
+}

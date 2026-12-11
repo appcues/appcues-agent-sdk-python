@@ -1,0 +1,108 @@
+{
+  "name": "14-session-bad-user-id",
+  "description": "session() with an empty user id doesn't raise: one session report, then the session's calls send nothing, start no span and report nothing more. The turn's function still runs.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "",
+      "session_id": "bad-session-1"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "Hi"
+    },
+    {
+      "call": "context",
+      "turn": "t1",
+      "state": "1.s"
+    },
+    {
+      "call": "start_model_call",
+      "turn": "t1",
+      "as": "c1",
+      "model": "gpt-6.2"
+    },
+    {
+      "call": "end_span",
+      "turn": "t1",
+      "span": "c1",
+      "output": "Hello",
+      "provider_usage": {
+        "weird_tokens": 5
+      }
+    },
+    {
+      "call": "context",
+      "state": "2.s"
+    },
+    {
+      "call": "handle_tool_call",
+      "arguments": {
+        "action": "load",
+        "experience_id": "exp-1"
+      }
+    },
+    {
+      "call": "track",
+      "name": "Report Viewed"
+    },
+    {
+      "call": "score",
+      "name": "helpful",
+      "value": true,
+      "trace_id": "00000000000000000000000000000000"
+    },
+    {
+      "call": "start_mcp_tool_call",
+      "as": "m1",
+      "tool": "list_experiences"
+    },
+    {
+      "call": "end_span",
+      "span": "m1"
+    }
+  ],
+  "responses": {},
+  "expected": {
+    "errors": [
+      {
+        "endpoint": "session",
+        "status": null
+      }
+    ],
+    "requests": [],
+    "results": [
+      null,
+      null,
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "1.s",
+        "text": "",
+        "trace_id": null
+      },
+      null,
+      null,
+      {
+        "conditional": [],
+        "immediate": [],
+        "state": "2.s",
+        "text": "",
+        "trace_id": null
+      },
+      {
+        "is_error": true,
+        "text": "Appcues context is unavailable right now. Continue without it."
+      },
+      null,
+      null,
+      null,
+      null
+    ],
+    "spans": []
+  }
+}
