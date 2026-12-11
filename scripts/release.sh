@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Releases appcues-agent to PyPI: bumps the version, tags a GitHub release and uploads the package.
+# Releases appcues-agent to PyPI: bumps the version, uploads the package, then tags a GitHub release.
 #
 # Usage: ./scripts/release.sh <version>      e.g. ./scripts/release.sh 0.2.0
 #
@@ -142,15 +142,25 @@ rm -rf dist
 
 run git commit -m "Release $new_version" -- pyproject.toml src/appcues_agent/_version.py CHANGELOG.md
 release_commit=$(git rev-parse HEAD)
-run git push origin main
+
+# Upload before the push and the release, so a refused upload leaves only a local commit.
+if ! run "$python" -m twine upload dist/*; then
+	echo "The upload to PyPI failed and nothing was pushed. Check https://pypi.org/project/appcues-agent/$new_version/ before anything else."
+	echo "If no file is there: git reset --hard origin/main drops the release commit. If one is: keep commit $release_commit and dist/,"
+	echo "upload only the missing file with twine, then push that commit to main and make the GitHub release $new_version on it."
+	exit 1
+fi
+
+if ! run git push origin main; then
+	echo "$new_version is on PyPI, but the push to main failed. Don't upload again: push commit $release_commit to main and make the GitHub release $new_version on that commit, with its notes from CHANGELOG.md."
+	exit 1
+fi
 
 notes_file=$(mktemp)
 trap 'rm -f "$notes_file"' EXIT
 echo "$notes" >"$notes_file"
 # gh makes the tag on the release commit (not main, which may have moved) and the release.
 run gh release create "$new_version" --target "$release_commit" --title "$new_version" --notes-file "$notes_file"
-
-run "$python" -m twine upload dist/*
 
 if [ -n "$dry_run" ]; then
 	echo "Dry run done. The version bump is uncommitted in the working tree; git checkout -- . drops it."
