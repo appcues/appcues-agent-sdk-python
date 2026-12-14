@@ -4,7 +4,7 @@
 # Usage: ./scripts/release.sh <version>      e.g. ./scripts/release.sh 0.2.0
 #
 # Set DRY_RUN=1 to run every check, the tests, the version bump and the build, then print the
-# push, the release and the upload instead of running them. The bump stays uncommitted in the
+# upload, the push and the release instead of running them. The bump stays uncommitted in the
 # working tree; `git checkout -- .` drops it.
 #
 # Set PYTHON to choose the interpreter (default: .venv/bin/python if it exists, else python3).
@@ -68,6 +68,7 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
 	echo "Your main isn't origin/main. Pull (or push) first."
 	exit 1
 fi
+start=$(git rev-parse HEAD)
 
 version=$("$python" -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
 echo "appcues-agent's current version: $version"
@@ -143,16 +144,26 @@ rm -rf dist
 run git commit -m "Release $new_version" -- pyproject.toml src/appcues_agent/_version.py CHANGELOG.md
 release_commit=$(git rev-parse HEAD)
 
+# main may have moved during the prompt, the tests and the build. A push rejected after the
+# upload is the costly failure, so check again just before it.
+git fetch --quiet origin main
+if [ "$(git rev-parse origin/main)" != "$start" ]; then
+	echo "origin/main moved since the release started. Nothing was uploaded; git reset --hard origin/main drops the release commit, then run the release again."
+	exit 1
+fi
+
 # Upload before the push and the release, so a refused upload leaves only a local commit.
 if ! run "$python" -m twine upload dist/*; then
 	echo "The upload to PyPI failed and nothing was pushed. Check https://pypi.org/project/appcues-agent/$new_version/ before anything else."
 	echo "If no file is there: git reset --hard origin/main drops the release commit. If one is: keep commit $release_commit and dist/,"
-	echo "upload only the missing file with twine, then push that commit to main and make the GitHub release $new_version on it."
+	echo "upload only the missing file with $python -m twine upload --skip-existing dist/*, then push that commit to main and make the GitHub release $new_version on it."
 	exit 1
 fi
 
 if ! run git push origin main; then
-	echo "$new_version is on PyPI, but the push to main failed. Don't upload again: push commit $release_commit to main and make the GitHub release $new_version on that commit, with its notes from CHANGELOG.md."
+	# If main moved, the published commit is tagged as it is and rebased onto main.
+	echo "$new_version is on PyPI, but the push to main failed. Don't upload again. Tag the published commit: git push origin $release_commit:refs/tags/$new_version."
+	echo "Then git pull --rebase origin main && git push origin main, and gh release create $new_version --verify-tag --title $new_version, with its notes from CHANGELOG.md."
 	exit 1
 fi
 
@@ -160,7 +171,10 @@ notes_file=$(mktemp)
 trap 'rm -f "$notes_file"' EXIT
 echo "$notes" >"$notes_file"
 # gh makes the tag on the release commit (not main, which may have moved) and the release.
-run gh release create "$new_version" --target "$release_commit" --title "$new_version" --notes-file "$notes_file"
+if ! run gh release create "$new_version" --target "$release_commit" --title "$new_version" --notes-file "$notes_file"; then
+	echo "$new_version is on PyPI and main is pushed, but the GitHub release failed. Finish it: gh release create $new_version --target $release_commit --title $new_version, with its notes from CHANGELOG.md."
+	exit 1
+fi
 
 if [ -n "$dry_run" ]; then
 	echo "Dry run done. The version bump is uncommitted in the working tree; git checkout -- . drops it."
