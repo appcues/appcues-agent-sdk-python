@@ -43,6 +43,6 @@ A maintainer must approve each pull request, and all checks must pass. Changes t
 Releases are made from your machine with `scripts/release.sh`. You need a PyPI API token for `appcues-agent` (`TWINE_USERNAME=__token__` and `TWINE_PASSWORD`, or a `[pypi]` section in `~/.pypirc`), `gh` logged in, and pytest, build and twine in the venv.
 
 1. Make sure the release notes are under **Unreleased** in `CHANGELOG.md`, and that you're on an up-to-date `main` with a clean tree.
-2. Run `./scripts/release.sh 0.2.0`. It checks all of the above and that the version is greater than the current one, shows the notes and asks you to confirm. It then runs the tests, sets the version in `pyproject.toml`, `src/appcues_agent/_version.py` and the CHANGELOG heading, builds and checks the package, commits and pushes to `main`, creates the GitHub release `0.2.0` with the notes, and uploads to PyPI.
+2. Run `./scripts/release.sh 0.2.0`. It checks all of the above and that the version is greater than the current one, shows the notes and asks you to confirm. It then runs the tests, sets the version in `pyproject.toml`, `src/appcues_agent/_version.py` and the CHANGELOG heading, builds and checks the package, commits, uploads to PyPI, then pushes to `main` and creates the GitHub release `0.2.0` with the notes. If the upload fails, nothing is pushed.
 
-`DRY_RUN=1 ./scripts/release.sh 0.2.0` does everything up to the build and prints the push, release and upload instead; `git checkout -- .` drops the bump afterwards.
+`DRY_RUN=1 ./scripts/release.sh 0.2.0` does everything up to the build and prints the upload, push and release instead; `git checkout -- .` drops the bump afterwards.

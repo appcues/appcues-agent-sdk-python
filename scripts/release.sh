@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Releases appcues-agent to PyPI: bumps the version, tags a GitHub release and uploads the package.
+# Releases appcues-agent to PyPI: bumps the version, uploads the package, then tags a GitHub release.
 #
 # Usage: ./scripts/release.sh <version>      e.g. ./scripts/release.sh 0.2.0
 #
 # Set DRY_RUN=1 to run every check, the tests, the version bump and the build, then print the
-# push, the release and the upload instead of running them. The bump stays uncommitted in the
+# upload, the push and the release instead of running them. The bump stays uncommitted in the
 # working tree; `git checkout -- .` drops it.
 #
 # Set PYTHON to choose the interpreter (default: .venv/bin/python if it exists, else python3).
@@ -68,6 +68,7 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
 	echo "Your main isn't origin/main. Pull (or push) first."
 	exit 1
 fi
+start=$(git rev-parse HEAD)
 
 version=$("$python" -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
 echo "appcues-agent's current version: $version"
@@ -142,15 +143,62 @@ rm -rf dist
 
 run git commit -m "Release $new_version" -- pyproject.toml src/appcues_agent/_version.py CHANGELOG.md
 release_commit=$(git rev-parse HEAD)
-run git push origin main
+
+# main may have moved during the prompt, the tests and the build. A push rejected after the
+# upload is the costly failure, so check again just before it.
+git fetch --quiet origin main
+if [ "$(git rev-parse origin/main)" != "$start" ]; then
+	echo "origin/main moved since the release started. Nothing was uploaded; git reset --hard origin/main drops the release commit, then run the release again."
+	exit 1
+fi
+
+# Upload before the push and the release, so a refused upload leaves only a local commit.
+if ! run "$python" -m twine upload dist/*; then
+	echo "The upload to PyPI failed and nothing was pushed. Keep commit $release_commit and dist/ until you know what PyPI has."
+	# What PyPI has for this version, compared with dist/ by sha256: twine's --skip-existing goes by
+	# file name only, so a file from another build would otherwise pass.
+	"$python" - "$new_version" dist/* <<'EOF' || true
+import hashlib, json, pathlib, sys, urllib.request
+
+version, files = sys.argv[1], sys.argv[2:]
+page = f"https://pypi.org/project/appcues-agent/{version}/"
+try:
+    with urllib.request.urlopen(f"https://pypi.org/pypi/appcues-agent/{version}/json", timeout=10) as response:
+        published = {u["filename"]: u["digests"]["sha256"] for u in json.load(response)["urls"]}
+except urllib.error.HTTPError as error:
+    published = {} if error.code == 404 else None
+except Exception:
+    published = None
+if published is None:
+    sys.exit(f"Couldn't read PyPI's files for {version}. Check {page} and compare each file's sha256 with dist/ before uploading again.")
+local = {pathlib.Path(f).name: hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest() for f in files}
+differ = sorted(name for name, digest in published.items() if local.get(name) != digest)
+if not published:
+    print(f"PyPI has no file for {version} (it can take a minute to show one; see {page}). If it stays empty: git reset --hard origin/main drops the release commit.")
+elif differ:
+    print(f"PyPI has files for {version} that aren't this build's: {', '.join(differ)}. {version} can't be finished from this commit: git reset --hard origin/main, and release the next version.")
+else:
+    print(f"PyPI's files for {version} match dist/. Upload the rest with: {sys.executable} -m twine upload --skip-existing dist/*")
+    print("Then push this commit to main and make the GitHub release on it.")
+EOF
+	exit 1
+fi
+
+if ! run git push origin main; then
+	# If main moved, the published commit is tagged as it is and rebased onto main.
+	echo "$new_version is on PyPI, but the push to main failed. Don't upload again. Tag the published commit: git push origin $release_commit:refs/tags/$new_version."
+	echo "Then git pull --rebase origin main && git push origin main, and gh release create $new_version --verify-tag --title $new_version, with its notes from CHANGELOG.md."
+	exit 1
+fi
 
 notes_file=$(mktemp)
 trap 'rm -f "$notes_file"' EXIT
 echo "$notes" >"$notes_file"
 # gh makes the tag on the release commit (not main, which may have moved) and the release.
-run gh release create "$new_version" --target "$release_commit" --title "$new_version" --notes-file "$notes_file"
-
-run "$python" -m twine upload dist/*
+if ! run gh release create "$new_version" --target "$release_commit" --title "$new_version" --notes-file "$notes_file"; then
+	echo "$new_version is on PyPI and main is pushed, but the GitHub release failed. Finish it: gh release create $new_version --target $release_commit --title $new_version, with its notes from CHANGELOG.md."
+	exit 1
+fi
 
 if [ -n "$dry_run" ]; then
 	echo "Dry run done. The version bump is uncommitted in the working tree; git checkout -- . drops it."
