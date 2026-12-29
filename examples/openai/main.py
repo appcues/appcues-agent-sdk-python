@@ -99,15 +99,14 @@ def main():
     # Use the user id your Appcues web or mobile SDK uses, so targeting matches.
     user_id = os.environ.get("APPCUES_USER_ID") or "example-user"
     # Act: the user's profile properties that targeting needs, from your app's own records. They go
-    # with the first turn's context call, which Appcues writes before it picks, so the first turn's
-    # context already targets on them. Sent until Appcues answers with a state.
+    # with each context call, and Appcues writes them before it picks, so the first turn's context
+    # already targets on them.
     profile = {"plan": "pro", "role": "admin"}
     # Listen: the handle for this conversation. It sends nothing; a server app makes one per request
     # with its conversation's id.
     session = appcues.session(user_id, session_id=str(uuid.uuid4()))
-    # The conversation. A server app saves all three with its conversation record.
+    # The conversation. A server app saves both with its conversation record.
     conversation = []  # the model's input items
-    state = None  # Act: Appcues' state, passed to each context() call
     replies = []  # Listen: each reply with its turn's trace id, so a user can rate it
 
     try:
@@ -116,10 +115,9 @@ def main():
             with session.turn(input=message) as turn:  # Listen (more control): one turn per reply
                 # Act: every turn, what Appcues gives the model this turn. It stays in the conversation, so
                 # later turns still have it; Appcues gives each item once per conversation.
-                context = session.context(state=state, properties=profile if state is None else None)
+                context = session.context(properties=profile)
                 # Act: kept as soon as it returns, apart from the answer: Appcues gives each item once
                 # per conversation, so a model call that fails mustn't take it with it.
-                state = context.state
                 if context.text:
                     conversation.append({"role": "developer", "content": context.text})
                 items = conversation + [{"role": "user", "content": message}]

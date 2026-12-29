@@ -96,7 +96,7 @@ TOOLS = [
 openai = AsyncOpenAI()  # reads OPENAI_API_KEY
 
 # The conversations, by id. In memory for this example: your app saves them with its conversation
-# records. Each keeps its user, the model's input items, Appcues' state and its answers' trace ids,
+# records. Each keeps its user, the model's input items and its answers' trace ids,
 # by answer id, so the user can rate one. Its lock lets one turn run at a time; an app with more
 # than one process takes a lock its database or cache holds.
 conversations = {}
@@ -132,7 +132,7 @@ async def chat(request: ChatRequest):
     conversation_id = request.conversation_id or str(uuid.uuid4())
     conversation = conversations.get(conversation_id)
     if conversation is None:
-        conversation = {"user_id": request.user_id, "input": [], "state": None, "answers": {}, "lock": asyncio.Lock()}
+        conversation = {"user_id": request.user_id, "input": [], "answers": {}, "lock": asyncio.Lock()}
         conversations[conversation_id] = conversation
     elif conversation["user_id"] != request.user_id:
         raise HTTPException(404, "No such conversation.")
@@ -157,10 +157,9 @@ async def reply(session, conversation, message, answer_id):
         async with session.turn(input=message) as turn:
             # Act: every turn, what Appcues gives the model this turn. The user's profile properties
             # that it targets on go with it, from your app's own records: Appcues writes them first.
-            context = await session.context(state=conversation["state"], properties={"plan": "pro", "role": "admin"})
+            context = await session.context(properties={"plan": "pro", "role": "admin"})
             # Act: kept as soon as it returns, apart from the answer: Appcues gives each item once per
             # conversation, so a model call that fails mustn't take it with it.
-            conversation["state"] = context.state
             if context.text:
                 conversation["input"].append({"role": "developer", "content": context.text})
             items = conversation["input"] + [{"role": "user", "content": message}]

@@ -1,6 +1,6 @@
 {
   "name": "12-disabled-no-key",
-  "description": "No app key gives a disabled client, silently. The turn's function runs; context returns no items and the state passed; the tool says unavailable; identify, group, track, client track and score send nothing; no span is started. Nothing is reported, even for values it would otherwise report (an empty user id, an all-zero trace id, unknown usage).",
+  "description": "No app key gives a disabled client, silently. The turn's function runs; context returns no items; the tool says unavailable; identify, group, track, client track and score send nothing; no span is started. Nothing is reported, even for values it would otherwise report (an empty user id, an all-zero trace id, unknown usage).",
   "client": {},
   "steps": [
     {
@@ -16,8 +16,7 @@
     },
     {
       "call": "context",
-      "turn": "t1",
-      "state": "1.s"
+      "turn": "t1"
     },
     {
       "call": "start_model_call",
@@ -59,7 +58,6 @@
     },
     {
       "call": "context",
-      "state": "2.s",
       "properties": {
         "plan": "pro"
       }
@@ -139,7 +137,6 @@
       {
         "conditional": [],
         "immediate": [],
-        "state": "1.s",
         "text": "",
         "trace_id": null
       },
@@ -151,7 +148,6 @@
       {
         "conditional": [],
         "immediate": [],
-        "state": "2.s",
         "text": "",
         "trace_id": null
       },

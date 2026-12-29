@@ -12,7 +12,7 @@ The `conformance/` folder is identical in all three repositories. The JavaScript
   "description": "What the case shows.",
   "client": { "app_key": "agent-app-1:test-secret" },
   "responses": {
-    "context": [{ "status": 200, "body": { "items": [], "state": "1.s" } }],
+    "context": [{ "status": 200, "body": { "items": [] } }],
     "tool": [{ "status": 500, "body": { "message": "boom" } }],
     "identify": [{ "status": 400, "body": { "message": "invalid properties" } }]
   },
@@ -47,7 +47,7 @@ The answers of the injected transport, per endpoint, used in order. A request's 
 
 | Path | Endpoint | Default answer |
 |---|---|---|
-| `/v1/agent/context` | `context` | `200 {"items": [], "state": null}` |
+| `/v1/agent/context` | `context` | `200 {"items": []}` |
 | `/v1/agent/tools/appcues_agent_context` | `tool` | `200 {"text": "ok", "is_error": false}` |
 | `/v1/agent/identify` | `identify` | `200 {"ok": true}` |
 | `/v1/agent/group` | `group` | `200 {"ok": true}` |
@@ -61,6 +61,7 @@ An answer is one of:
 - `{"status": n, "body": value}`: that status, with `body` as the parsed JSON body.
 - `{"status": n, "raw": "text"}`: that status, with a body that is not JSON.
 - `{"timeout": true}`: the transport fails with a timeout, at once (the runner does not wait). Raise whatever your transport raises on a timeout.
+- `{"connection_error": true}`: the transport fails to connect, at once. Raise whatever your transport raises then.
 
 ### `steps`
 
@@ -78,7 +79,7 @@ The calls, in order. Names and options use snake_case; each SDK maps them to its
 | `group` | `user_id`, `group_id`, `properties` | `client.group(user_id, group_id, properties)` |
 | `track` | `name`, `properties` | `session.track` |
 | `score` | `name`, `trace_id`, `span_id`, `value`, `label`, `data_type`, `source`, `scorer`, `comment`, `retract` | `session.score` |
-| `context` | `state`, `url`, `properties`, `traceparent` | `session.context` |
+| `context` | `url`, `properties`, `traceparent` | `session.context` |
 | `handle_tool_call` | `arguments` (an object, or a string sent as is), `attributes`, `traceparent` | `session.handle_tool_call(arguments, attributes:, traceparent:)` |
 | `with_turn` | `as`, `input`, `metadata` | `session.with_turn(input:, metadata:, fn)`, see Turns |
 | `record` | `turn`, `input`, `output`, `model`, `provider`, `usage` (`input`, `output`, `cache_read`, `cache_write`, `reasoning`), `provider_usage`, `cost`, `tools`, `metadata` | `turn.record` |
@@ -120,7 +121,7 @@ One entry per step, in order; for a `with_turn` the entry for the `with_turn` it
 
 | Call | Result |
 |---|---|
-| `context` | `{"immediate": [{"id", "body"}], "conditional": [{"id", "condition"}], "text": …, "state": … or null, "trace_id": … or null}` |
+| `context` | `{"immediate": [{"id", "body"}], "conditional": [{"id", "condition"}], "text": …, "trace_id": … or null}` |
 | `handle_tool_call` | `{"text": …, "is_error": …}` |
 | every other call, `fail_turn` included | `null` |
 
@@ -156,6 +157,7 @@ Every span ended during the case, in the order they ended, read from an in-memor
 Each runner normalizes `{"errors": …, "requests": …, "results": …, "spans": …}` as one value before comparing (and JS before recording). Objects are walked with their keys in sorted order, so the top level goes `errors`, `exported` (when present), `requests`, `results`, `spans`, and inside a span `attributes`, `kind`, `name`, `parent_span_id`, `scope`, `span_id`, `status`, `trace_id`.
 
 - **Changing values** become placeholders, by key: the `user-agent` header → `<sdk>`; a `timestamp` that is integer Unix milliseconds → `<time>`. Any other `timestamp` (seconds, a float, a string) is kept, so it fails the comparison.
+- **Request ids**: the `request_id` of a context request becomes `<request_id:1>`, `<request_id:2>`, … in order of first appearance, the same id getting the same placeholder. So a retry must carry its call's id, and another call a new one. One that isn't a lowercase version 4 UUID is kept, so it fails the comparison.
 - **Generated ids** become `<id:1>`, `<id:2>`, … in order of first appearance in the walk, the same id getting the same placeholder everywhere. They are the string values under `trace_id`, `span_id`, `parent_span_id`, `traceId`, `spanId`, `sessionId`, `session.id`, `gen_ai.conversation.id` and `mcp.session.id`, and the trace id and the span id inside a `traceparent` the SDK makes, whose flags field becomes `<flags>`: `00-<id:1>-<id:2>-<flags>`. The flags come from each language's OpenTelemetry SDK (Python's sets the random trace id flag, so its traceparents end `-03` where JS's end `-01`).
 - **Ids the case gives stay as given**: the values of a step's `trace_id`, `session_id`, `span_id` and `call_id`, a step's whole `traceparent` (flags included), and a scripted response body's `trace_id`. A value equal to one of them is kept wherever it appears, so an SDK that changes a given id, or rewrites a given traceparent, fails.
 - **JSON text**: a string that starts with `{` or `[` and parses as JSON becomes `{"$json": parsed}`, walked in turn, so JSON text the SDK writes (such as a span's `gen_ai.tool.call.arguments`) compares by value, not by key order or spacing. The exception is a string under the key `arguments` (a tool request's arguments given as a string): it is kept verbatim, because the SDK must send it as the model gave it, so an SDK that re-encodes it fails. Object `arguments` show as the object.
@@ -168,21 +170,22 @@ Booleans and numbers are never equal (`true` is not `1`). Integers and floats of
 | Case | Shows |
 |---|---|
 | `01-identify-and-group` | `session` sends nothing; `identify` writes the profile and `group` the group, one request each, with only the caller's properties; `track` carries the session's id and group and its own timestamp, and inside the session's turn the turn's trace id; the app key on every write; the user id in the body as given |
-| `02-context-across-turns` | the state round trip: each turn passes the state the last call returned and gets only its own items and the new state; `text`; `url`, `properties`, `group_id`; the turn's traceparent, a given one, none outside a turn; unknown item types and fields skipped |
+| `02-context-across-turns` | each call sends its own `request_id` and gets only its own items; `text`; `url`, `properties`, `group_id`; the turn's traceparent, a given one, none outside a turn; unknown item types and fields skipped |
 | `03-tool` | object and string arguments sent as given; caller attributes; each action's result passed through; the traceparent |
 | `04-spans` | turn, model and tool spans: kinds, names, nesting, input and output, usage and cost, metadata, `record` overriding, a span ended twice, a failed span, a turn whose function raises |
 | `05-scores` | scores on a turn, a span and the session, and a retraction, each with the session's id and group and its own timestamp; a boolean value as the JSON boolean, never 1 or 0 |
 | `07-mcp-tool-call` | MCP tool call spans on the session (`channel`, `clientName`, user, session, group) on their own trace and inside a turn; no request sent |
-| `08-fail-open` | 500, 429, timeout and a non-JSON body on context (no items, the state passed in returned), a 200 with `state: null` (returned as null), failed tool calls, and a write that gets a 400; one request each |
+| `08-fail-open` | a 500 twice on context (retried once), a 429, a timeout and a non-JSON body (not retried): no items and one `context` error per call; failed tool calls, and a write that gets a 400, one request each |
 | `09-large-values` | large text sent whole (the turn's messages, model input and output, tool payloads, metadata strings), and every metadata key |
 | `10-trace-routing` | the default export rule: a span with any `gen_ai.*` attribute, or a `user.id` or `session.id`, is exported (the SDK's turn, model and MCP spans, the app's request span naming the user, a framework's AI span); a plain HTTP or database span is not, in a turn or out of one; the in-memory exporter still sees every span |
 | `11-usage-shapes` | `usage` as the providers return it: OpenAI Chat Completions and Responses, Anthropic (cache tokens added to `input`, and null cache keys), LangChain `usage_metadata`; the SDK's own keys winning; an unknown shape, a fractional count and a negative one sending no usage, each with a `traces` error |
-| `12-disabled-no-key` | no key: a disabled client. The turn's function runs, `context` returns no items and the state passed, the tool says unavailable, the writes and scores send nothing, no span starts; and no report at all, even for an empty user id, an all-zero trace id or unknown usage |
+| `12-disabled-no-key` | no key: a disabled client. The turn's function runs, `context` returns no items, the tool says unavailable, the writes and scores send nothing, no span starts; and no report at all, even for an empty user id, an all-zero trace id or unknown usage |
 | `13-disabled-enabled-false` | `enabled: false` with a key: the same calls as `12`, the same results, and no report at all |
 | `14-session-bad-user-id` | `session` with an empty user id: one `session` report; then the session's calls send nothing, start no span and report nothing |
 | `15-client-track` | `client_track`: `user_id`, `name`, `attributes`, `group_id` when given and a timestamp; no `session_id` or `trace_id`, even inside a turn; the session's `track` beside it keeps both |
 | `16-export-filter-throws` | an export predicate that raises: nothing exported, a `traces` report for each span, nothing raised in the app |
 | `17-export-only-turns` | the only-turns predicate: the SDK's turn, model, tool and MCP spans exported; the app's request span, a framework's AI span inside the turn and a plain span dropped |
+| `18-context-retry` | the context retry: after a 500, a 503 or a connection error, the same body and `request_id` once more, then the retry's items and no error; a retry that gets a 401 told once, with that status; a 400 not retried; a new `request_id` for each call |
 
 ## Updating the cases
 

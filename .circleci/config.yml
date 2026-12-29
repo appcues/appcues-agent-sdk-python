@@ -100,8 +100,8 @@ jobs:
               printf '%s\n' "Hi, cut off" "Any tips for a ski trip?" "When is it open?" "Check forever" "That's wrong" \
                 "Book a flight to Paris" "Hours, with bad arguments" "" "2 y" | .venv/bin/python main.py 2>&1 | tee /tmp/example.txt
               grep -q "^model: stub .* Appcues: stub" /tmp/example.txt  # no real model or Appcues
-              # The first turn's context call carries the profile properties targeting needs.
-              grep -q '(stub Appcues) context: {"state": null, "properties": {"plan": "pro", "role": "admin"}}' /tmp/example.txt
+              # The context calls carry the profile properties targeting needs.
+              grep -q '(stub Appcues) context: {"properties": {"plan": "pro", "role": "admin"}}' /tmp/example.txt
               grep -q "(Cut off" /tmp/example.txt
               grep -q "lift passes" /tmp/example.txt
               grep -q "open 9am to 5pm" /tmp/example.txt

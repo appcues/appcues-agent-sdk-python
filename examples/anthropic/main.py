@@ -89,15 +89,14 @@ def main():
     # Use the user id your Appcues web or mobile SDK uses, so targeting matches.
     user_id = os.environ.get("APPCUES_USER_ID") or "example-user"
     # Act: the user's profile properties that targeting needs, from your app's own records. They go
-    # with the first turn's context call, which Appcues writes before it picks, so the first turn's
-    # context already targets on them. Sent until Appcues answers with a state.
+    # with each context call, and Appcues writes them before it picks, so the first turn's context
+    # already targets on them.
     profile = {"plan": "pro", "role": "admin"}
     # Listen: the handle for this conversation. It sends nothing; a server app makes one per request
     # with its conversation's id.
     session = appcues.session(user_id, session_id=str(uuid.uuid4()))
     # The conversation. A server app saves all three with its conversation record.
     messages = []  # the model's messages
-    state = None  # Act: Appcues' state, passed to each context() call
     unseen = ""  # Act: context text from a turn that didn't finish, for the next one
     replies = []  # Listen: each reply with its turn's trace id, so a user can rate it
 
@@ -110,11 +109,10 @@ def main():
                 # conversation, so later turns still have it; Appcues gives each item once per
                 # conversation. Claude Sonnet 5 and older models refuse it: put the text in the user's
                 # message there.
-                context = session.context(state=state, properties=profile if state is None else None)
+                context = session.context(properties=profile)
                 # Act: kept as soon as it returns, apart from the answer. A system message must be
                 # followed by an assistant message, so it joins the history with the turn's answer;
                 # until then it waits in `unseen`, and a turn that doesn't finish leaves it for the next.
-                state = context.state
                 unseen = "\n\n".join(text for text in (unseen, context.text) if text)
                 items = messages + [{"role": "user", "content": message}]
                 if unseen:

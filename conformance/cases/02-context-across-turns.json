@@ -1,6 +1,6 @@
 {
   "name": "02-context-across-turns",
-  "description": "context across turns: the app passes each turn the state the last call returned, and each call returns only its own items and the new state; the text, url, properties and group_id, the turn's traceparent (or the one given, or none outside a turn), and items of an unknown type skipped.",
+  "description": "context across turns: each call sends its own request_id and returns only its own items; the text, url, properties and group_id, the turn's traceparent (or the one given, or none outside a turn), and items of an unknown type skipped.",
   "client": {
     "app_key": "agent-app-1:test-secret"
   },
@@ -27,7 +27,6 @@
               "slides": []
             }
           ],
-          "state": "1.state-a",
           "extra": true
         }
       },
@@ -41,15 +40,13 @@
               "body": "Support is closed on Friday."
             }
           ],
-          "state": "1.state-b",
           "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
         }
       },
       {
         "status": 200,
         "body": {
-          "items": [],
-          "state": "1.state-b"
+          "items": []
         }
       }
     ]
@@ -107,7 +104,6 @@
     },
     {
       "call": "context",
-      "state": "1.state-a",
       "turn": "t2",
       "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
     },
@@ -117,8 +113,7 @@
       "output": "You're welcome."
     },
     {
-      "call": "context",
-      "state": "1.state-b"
+      "call": "context"
     }
   ],
   "expected": {
@@ -130,8 +125,8 @@
           "properties": {
             "plan": "pro"
           },
+          "request_id": "<request_id:1>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": null,
           "traceparent": "00-<id:1>-<id:2>-<flags>",
           "url": "https://app.example.com/billing",
           "user_id": "user-1"
@@ -147,8 +142,8 @@
       {
         "body": {
           "group_id": "acme",
+          "request_id": "<request_id:2>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": "1.state-a",
           "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
           "user_id": "user-1"
         },
@@ -163,8 +158,8 @@
       {
         "body": {
           "group_id": "acme",
+          "request_id": "<request_id:3>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": "1.state-b",
           "user_id": "user-1"
         },
         "endpoint": "context",
@@ -192,7 +187,6 @@
             "id": "exp-imm-1"
           }
         ],
-        "state": "1.state-a",
         "text": "<instruction>\nMention the webinar on Thursday. Café ☕ included.\n</instruction>\n\n<loadable_context>\nMore instructions for this chat, loaded when their criteria match: call `appcues_agent_context` with action `load` and the id as `experience_id`. Do not invent ids.\n\n| id | criteria |\n| --- | --- |\n| exp-cond-1 | User asks about invoices \\| billing or refunds |\n</loadable_context>",
         "trace_id": "<id:1>"
       },
@@ -206,7 +200,6 @@
             "id": "exp-imm-2"
           }
         ],
-        "state": "1.state-b",
         "text": "<instruction>\nSupport is closed on Friday.\n</instruction>",
         "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
       },
@@ -214,7 +207,6 @@
       {
         "conditional": [],
         "immediate": [],
-        "state": "1.state-b",
         "text": "",
         "trace_id": null
       }

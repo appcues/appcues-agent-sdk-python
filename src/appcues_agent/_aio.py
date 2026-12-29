@@ -28,6 +28,7 @@ from appcues_agent._sdk import (
     Session,
     ShouldExportSpan,
     ToolCallResult,
+    _again,
     _agent_headers,
     _AgentCall,
     _config,
@@ -210,15 +211,14 @@ class AsyncSession:
     async def context(
         self,
         *,
-        state: str | None = None,
         url: str | None = None,
         properties: Mapping[str, Any] | None = None,
         traceparent: str | None = None,
     ) -> Context:
         """As `Session.context`. Await it: it waits for Appcues' answer, at most the timeout."""
         if self._session._disabled:
-            return self._session.context(state=state)
-        return await self._send(self._session._context_call(state, url, properties, traceparent))
+            return self._session.context()
+        return await self._send(self._session._context_call(url, properties, traceparent))
 
     async def handle_tool_call(
         self, arguments: object, *, attributes: dict | None = None, traceparent: str | None = None
@@ -233,15 +233,29 @@ class AsyncSession:
         config = self._session._config
         try:
             with untraced():  # set before wait_for: its task copies the context as it is now
-                request = self._client._async_http().post(
-                    call.url, content=encode(call.body), headers=_agent_headers(config), timeout=config.timeout
-                )
-                response = await asyncio.wait_for(request, config.timeout)
+                response = await asyncio.wait_for(self._tried(call), config.timeout)
         except TimeoutError:
             return _settled(config, call.failed(TimeoutError(f"no answer in {config.timeout:g} s")))
         except Exception as error:
             return _settled(config, call.failed(scrubbed(error, config.app_key)))
         return _settled(config, call.read(response.status_code, read_or_none(response)))
+
+    async def _tried(self, call: _AgentCall) -> httpx.Response:
+        deadline = time.monotonic() + self._session._config.timeout
+        try:
+            response = await self._post(call)
+            if not _again(call, response.status_code, deadline):
+                return response
+        except Exception as error:
+            if not _again(call, error, deadline):
+                raise
+        return await self._post(call)
+
+    async def _post(self, call: _AgentCall) -> httpx.Response:
+        config = self._session._config
+        return await self._client._async_http().post(
+            call.url, content=encode(call.body), headers=_agent_headers(config), timeout=config.timeout
+        )
 
 
 def init_async(
