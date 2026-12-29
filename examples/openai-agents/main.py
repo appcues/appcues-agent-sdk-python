@@ -103,16 +103,15 @@ async def main():
     # Use the user id your Appcues web or mobile SDK uses, so targeting matches.
     user_id = os.environ.get("APPCUES_USER_ID") or "example-user"
     # Act: the user's profile properties that targeting needs, from your app's own records. They go
-    # with the first turn's context call, which Appcues writes before it picks, so the first turn's
-    # context already targets on them. Sent until Appcues answers with a state.
+    # with each context call, and Appcues writes them before it picks, so the first turn's context
+    # already targets on them.
     profile = {"plan": "pro", "role": "admin"}
     conversation_id = str(uuid.uuid4())
     # Act: the handle for this conversation, for context, Appcues' tool and the rating. It sends
     # nothing; a server app makes one per request with its conversation's id.
     session = appcues.session(user_id, session_id=conversation_id)
-    # The conversation. A server app saves all three with its conversation record.
+    # The conversation. A server app saves both with its conversation record.
     history = []  # the agent's input items
-    state = None  # Act: Appcues' state, passed to each context() call
     replies = []  # Listen: each reply with its trace id, so a user can rate it
 
     try:
@@ -127,8 +126,7 @@ async def main():
                 # Act: every turn, what Appcues gives the model this turn. It stays in the history, so later
                 # turns still have it; Appcues gives each item once per conversation. Kept as soon as it
                 # returns, apart from the answer, so a model call that fails doesn't take it with it.
-                context = await session.context(state=state, properties=profile if state is None else None)
-                state = context.state
+                context = await session.context(properties=profile)
                 if context.text:
                     history.append({"role": "developer", "content": context.text})
                 result = Runner.run_streamed(

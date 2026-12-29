@@ -1,0 +1,323 @@
+{
+  "name": "18-context-retry",
+  "description": "The context retry: after a 500, a 503 or a connection error the call is sent once more, the same body with the same request_id, and gives the retry's items with nothing told to onError; a retry that gets a 401 is not retried again and tells onError once, with that status; a 400 is not retried. Each call has its own request_id.",
+  "client": {
+    "app_key": "agent-app-1:test-secret"
+  },
+  "responses": {
+    "context": [
+      {
+        "status": 500,
+        "body": {
+          "message": "boom"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "exp-imm-1",
+              "type": "immediate",
+              "body": "Mention the webinar on Thursday."
+            }
+          ]
+        }
+      },
+      {
+        "connection_error": true
+      },
+      {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "exp-imm-2",
+              "type": "immediate",
+              "body": "Support is closed on Friday."
+            }
+          ]
+        }
+      },
+      {
+        "status": 503,
+        "body": {
+          "message": "unavailable"
+        }
+      },
+      {
+        "status": 401,
+        "body": {
+          "message": "unauthorized"
+        }
+      },
+      {
+        "status": 400,
+        "body": {
+          "message": "invalid url"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "items": []
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "call": "session",
+      "user_id": "user-1",
+      "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+      "group_id": "acme"
+    },
+    {
+      "call": "with_turn",
+      "as": "t1",
+      "input": "Hi"
+    },
+    {
+      "call": "context",
+      "turn": "t1",
+      "url": "https://app.example.com/billing",
+      "properties": {
+        "plan": "pro"
+      }
+    },
+    {
+      "call": "context"
+    },
+    {
+      "call": "context"
+    },
+    {
+      "call": "context"
+    },
+    {
+      "call": "context"
+    }
+  ],
+  "expected": {
+    "errors": [
+      {
+        "endpoint": "context",
+        "status": 401
+      },
+      {
+        "endpoint": "context",
+        "status": 400
+      }
+    ],
+    "requests": [
+      {
+        "body": {
+          "group_id": "acme",
+          "properties": {
+            "plan": "pro"
+          },
+          "request_id": "<request_id:1>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "traceparent": "00-<id:1>-<id:2>-<flags>",
+          "url": "https://app.example.com/billing",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "properties": {
+            "plan": "pro"
+          },
+          "request_id": "<request_id:1>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "traceparent": "00-<id:1>-<id:2>-<flags>",
+          "url": "https://app.example.com/billing",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "request_id": "<request_id:2>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "request_id": "<request_id:2>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "request_id": "<request_id:3>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "request_id": "<request_id:3>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "request_id": "<request_id:4>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "group_id": "acme",
+          "request_id": "<request_id:5>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      }
+    ],
+    "results": [
+      null,
+      null,
+      {
+        "conditional": [],
+        "immediate": [
+          {
+            "body": "Mention the webinar on Thursday.",
+            "id": "exp-imm-1"
+          }
+        ],
+        "text": "<instruction>\nMention the webinar on Thursday.\n</instruction>",
+        "trace_id": "<id:1>"
+      },
+      {
+        "conditional": [],
+        "immediate": [
+          {
+            "body": "Support is closed on Friday.",
+            "id": "exp-imm-2"
+          }
+        ],
+        "text": "<instruction>\nSupport is closed on Friday.\n</instruction>",
+        "trace_id": null
+      },
+      {
+        "conditional": [],
+        "immediate": [],
+        "text": "",
+        "trace_id": null
+      },
+      {
+        "conditional": [],
+        "immediate": [],
+        "text": "",
+        "trace_id": null
+      },
+      {
+        "conditional": [],
+        "immediate": [],
+        "text": "",
+        "trace_id": null
+      }
+    ],
+    "spans": [
+      {
+        "attributes": {
+          "appcues.group_id": "acme",
+          "gen_ai.agent.id": "agent-app-1",
+          "gen_ai.conversation.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "gen_ai.input.messages": {
+            "$json": [
+              {
+                "parts": [
+                  {
+                    "content": "Hi",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ]
+          },
+          "gen_ai.operation.name": "invoke_agent",
+          "session.id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+          "user.id": "user-1"
+        },
+        "kind": "SERVER",
+        "name": "invoke_agent",
+        "parent_span_id": null,
+        "scope": "<sdk>",
+        "span_id": "<id:2>",
+        "status": {
+          "code": "OK"
+        },
+        "trace_id": "<id:1>"
+      }
+    ]
+  }
+}

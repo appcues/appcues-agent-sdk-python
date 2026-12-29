@@ -9,6 +9,7 @@ import os
 import re
 import threading
 import time
+import uuid
 import weakref
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -97,16 +98,14 @@ class ToolCallResult:
 
 @dataclass(frozen=True)
 class Context:
-    """Appcues' context for a turn: the items this call gave, in response order, `text` to add to
-    the conversation as a message on this turn, and `state` to store with the conversation and
-    pass to the next `context()` call. `trace_id` is the trace the call was recorded in (Appcues'
-    when it gives one, else the trace of the traceparent sent: the one passed to `context()`, else
-    the active span's), to keep with the turn for `score`."""
+    """Appcues' context for a turn: the items this call gave, in response order, and `text` to add to
+    the conversation as a message on this turn. `trace_id` is the trace the call was
+    recorded in (Appcues' when it gives one, else the trace of the traceparent sent: the one passed
+    to `context()`, else the active span's), to keep with the turn for `score`."""
 
     immediate: list[ImmediateItem]
     conditional: list[ConditionalItem]
     text: str
-    state: str | None
     trace_id: str | None
 
 
@@ -678,21 +677,20 @@ class Session:
     def context(
         self,
         *,
-        state: str | None = None,
         url: str | None = None,
         properties: Mapping[str, Any] | None = None,
         traceparent: str | None = None,
     ) -> Context:
-        """Appcues' context for this turn. Call it at the start of each turn, inside `turn()`, with
-        the `state` the last call returned for this conversation (`None` for a new one). Store the
-        returned `state` with the conversation, and add `text` to the conversation as a message
-        on this turn: Appcues gives each item once per session. `properties` are written to the
-        user's profile before Appcues picks the context. The SDK keeps nothing between calls.
+        """Appcues' context for this turn. Call it at the start of each turn, inside `turn()`, and
+        add `text` to the conversation as a message on this turn: Appcues gives each item once per
+        session. `properties` are written to the user's profile before Appcues picks the context. The
+        SDK keeps nothing between calls.
         `properties` that aren't a dict or another `Mapping` raise a `TypeError`; nothing else raises: when Appcues
-        can't be reached it returns no items and the `state` passed in."""
+        can't be reached, after one retry of a connection error or a 5xx, it returns no items. It
+        waits at most the client's `timeout` in all."""
         if self._disabled:
-            return _disabled_context(state)
-        return _send(self._config, self._context_call(state, url, properties, traceparent))
+            return Context([], [], "", None)
+        return _send(self._config, self._context_call(url, properties, traceparent))
 
     def handle_tool_call(
         self,
@@ -808,11 +806,9 @@ class Session:
         _report(self._config, RequestFailure("traces", None, error))
 
     def _context_call(
-        self, state: str | None, url: str | None, properties: Mapping[str, Any] | None, traceparent: str | None
+        self, url: str | None, properties: Mapping[str, Any] | None, traceparent: str | None
     ) -> _AgentCall:
-        """A failure gives no items and the `state` passed in, so the app keeps its token."""
-        state = _present(state)
-        body = {"user_id": self._user_id, "session_id": self._session_id, "state": state}
+        body = {"user_id": self._user_id, "session_id": self._session_id, "request_id": str(uuid.uuid4())}
         body = _maybe_put(body, "url", _present(url))
         body = _maybe_put(body, "group_id", self._group_id)
         body = _maybe_put(body, "properties", None if properties is None else _require_properties(properties))
@@ -823,17 +819,17 @@ class Session:
 
         def read(status: int, payload: Any) -> tuple[Context, RequestFailure | None]:
             if status != 200:
-                return _context_result([], [], state, fallback), RequestFailure("context", status, None)
+                return _context_result([], [], fallback), RequestFailure("context", status, None)
             given = _read_context(payload)
             if given is None:
-                return _context_result([], [], state, fallback), RequestFailure(
+                return _context_result([], [], fallback), RequestFailure(
                     "context", 200, ValueError("unreadable response")
                 )
-            new_state, immediate, conditional, trace_id = given
-            return _context_result(immediate, conditional, new_state, trace_id or fallback), None
+            immediate, conditional, trace_id = given
+            return _context_result(immediate, conditional, trace_id or fallback), None
 
         def failed(error: Exception) -> tuple[Context, RequestFailure]:
-            return _context_result([], [], state, fallback), RequestFailure("context", None, error)
+            return _context_result([], [], fallback), RequestFailure("context", None, error)
 
         return _AgentCall("context", f"{self._config.host}{_CONTEXT_PATH}", body, read, failed)
 
@@ -878,14 +874,14 @@ def _agent_headers(config: _Config) -> dict[str, str]:
 
 
 def _send(config: _Config, call: _AgentCall) -> Any:
-    """One request, never retried, on the caller's thread: its result, telling `on_error` of a
-    failure. The timeout bounds the whole call: on the SDK's own transport every socket read and
-    write gets at most the time left, slowly arriving headers included; through an `http`
+    """One call, on the caller's thread: its result, telling `on_error` of a failure. The timeout
+    bounds the whole call, a retry included (see `_again`): on the SDK's own transport every socket
+    read and write gets at most the time left, slowly arriving headers included; through an `http`
     transport the app passed, it waits by that transport's own timeouts. Not bounded: the DNS
     lookup, and a little over when headers arrive in many small pieces."""
     deadline = time.monotonic() + config.timeout
     try:
-        status, body = _post(config, call, deadline)
+        status, body = _tried(config, call, deadline)
     except (httpx.TimeoutException, TimeoutError):
         return _settled(config, call.failed(TimeoutError(f"no answer in {config.timeout:g} s")))
     except Exception as error:
@@ -893,11 +889,35 @@ def _send(config: _Config, call: _AgentCall) -> Any:
     return _settled(config, call.read(status, body))
 
 
-def _post(config: _Config, call: _AgentCall, deadline: float) -> tuple[int, Any]:
-    """The answer's status and body, read until `deadline` at most."""
+def _tried(config: _Config, call: _AgentCall, deadline: float) -> tuple[int, Any]:
+    try:
+        status, body = _post(config, call, deadline, config.timeout)
+        if not _again(call, status, deadline):
+            return status, body
+    except Exception as error:
+        if not _again(call, error, deadline):
+            raise
+    return _post(config, call, deadline, max(0.001, deadline - time.monotonic()))
+
+
+def _again(call: _AgentCall, outcome: int | Exception, deadline: float) -> bool:
+    """Whether to send the request once more, at once: a `context` call that got a connection error
+    or a 5xx, with time left. The body is the same, so the `request_id` is too, and Appcues gives
+    what the first try was given and counts it once. A timeout isn't retried."""
+    if isinstance(outcome, int):
+        lost = outcome >= 500
+    else:
+        timed_out = isinstance(outcome, (httpx.TimeoutException, TimeoutError))
+        lost = isinstance(outcome, (httpx.TransportError, OSError)) and not timed_out
+    return call.endpoint == "context" and lost and time.monotonic() < deadline
+
+
+def _post(config: _Config, call: _AgentCall, deadline: float, timeout: float) -> tuple[int, Any]:
+    """The answer's status and body, read until `deadline` at most. An `http` transport the app
+    passed gets `timeout`."""
     client = config.http.get()
     request = client.build_request(
-        "POST", call.url, content=encode(call.body), headers=_agent_headers(config), timeout=config.timeout
+        "POST", call.url, content=encode(call.body), headers=_agent_headers(config), timeout=timeout
     )
     timeouts = request.extensions["timeout"]
 
@@ -1000,13 +1020,14 @@ def init(
     """Create a client for one agent app. Nothing runs until it is used.
 
     `app_key` is the app's key, `<app_id>:<secret>`: keep it on your server. Unset, None or blank,
-    the client is off, silently: turns run your code with no span, `context` returns no items and
-    the `state` passed in, `handle_tool_call` its unavailable result, and nothing is sent.
+    the client is off, silently: turns run your code with no span, `context` returns no items,
+    `handle_tool_call` its unavailable result, and nothing is sent.
     `endpoint` is Appcues' host, `https://otlp.appcues.net` unless given (EU:
-    `https://otlp.eu.appcues.net`). `timeout` is how long `context` and `handle_tool_call` wait, in
-    seconds (default 3, at most 60). `enabled=False` is a kill switch: the client is off, silently,
-    with the key left in place. `on_error` hears each failure; with none, it is a warning on the
-    `appcues_agent` logger. `http` is an httpx transport for `context`, the tool and the writes (a
+    `https://otlp.eu.appcues.net`). `timeout` is the most `context` (its retry included) and
+    `handle_tool_call` wait in all, in seconds (default 3, at most 60). One set too low can lose
+    items: Appcues may have answered, and counted them, after the SDK stopped waiting.
+    `enabled=False` is a kill switch: the client is off, silently, with the key left in place.
+    `on_error` hears each failure; with none, it is a warning on the `appcues_agent` logger. `http` is an httpx transport for `context`, the tool and the writes (a
     proxy, or a test fake); span exports go over `requests` and honour `HTTPS_PROXY`.
 
     No option value raises. A key that isn't `<app_id>:<secret>` in printable ASCII with no
@@ -1153,16 +1174,15 @@ def _quietly(call: Callable[[], object]) -> None:
 
 def _read_context(
     body: object,
-) -> tuple[str | None, list[dict], list[dict], str | None] | None:
-    """A context response's state, items and trace id, or None when it can't be read. Items of a
+) -> tuple[list[dict], list[dict], str | None] | None:
+    """A context response's items and trace id, or None when it can't be read. Items of a
     type this SDK doesn't know are skipped."""
     if not isinstance(body, dict) or not isinstance(body.get("items"), list):
         return None
     items = [item for item in body["items"] if isinstance(item, dict)]
     immediate = _items([item for item in items if item.get("type") == "immediate"], _immediate_item)
     conditional = _items([item for item in items if item.get("type") == "conditional"], _conditional_item)
-    state = body.get("state") if isinstance(body.get("state"), str) else None
-    return state, immediate, conditional, _present(body.get("trace_id"))
+    return immediate, conditional, _present(body.get("trace_id"))
 
 
 def _items(items: list, read: Callable[[object], dict | None]) -> list[dict]:
@@ -1185,23 +1205,16 @@ def _conditional_item(item: object) -> dict | None:
     }
 
 
-def _disabled_context(state: object) -> Context:
-    """A disabled session's context: no items, and the `state` passed in."""
-    return Context([], [], "", state if isinstance(state, str) else None, None)
-
-
 def _id_problem(value: object, name: str) -> str | None:
     if not isinstance(value, str):
         return f"{name} must be a string, not {type(value).__name__}"
     return None if value else f"{name} must not be empty"
 
 
-def _context_result(
-    immediate_items: list[dict], conditional_items: list[dict], state: str | None, trace_id: str | None
-) -> Context:
+def _context_result(immediate_items: list[dict], conditional_items: list[dict], trace_id: str | None) -> Context:
     immediate = [ImmediateItem(item["id"], item["body"]) for item in immediate_items]
     conditional = [ConditionalItem(item["id"], item["condition"]) for item in conditional_items]
-    return Context(immediate, conditional, context_text(immediate, conditional), state, trace_id)
+    return Context(immediate, conditional, context_text(immediate, conditional), trace_id)
 
 
 def _active_span_context() -> trace.SpanContext | None:

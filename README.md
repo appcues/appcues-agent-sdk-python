@@ -38,7 +38,7 @@ trace.get_tracer_provider().add_span_processor(client.span_processor())  # your 
 # or, with no tracing in the app: client.start_tracing(service_name="support-agent")
 ```
 
-With no key (the variable unset in development, say), `init` gives a client that is off, silently: your turns run with no span, `context` returns no items and the `state` you passed, the tool answers that Appcues is unavailable, and nothing is sent. To turn it off on purpose with the key in place, in tests or previews, pass `enabled=False`.
+With no key (the variable unset in development, say), `init` gives a client that is off, silently: your turns run with no span, `context` returns no items, the tool answers that Appcues is unavailable, and nothing is sent. To turn it off on purpose with the key in place, in tests or previews, pass `enabled=False`.
 
 Your existing AI tracing (from your framework, your model client's instrumentation or an LLM observability tool) then reaches Appcues as it is, with no other code, and your agent's conversations, users, sessions, messages and token usage show in Appcues' agent analytics. The processor sends a span when it has an OpenTelemetry GenAI attribute (a key starting `gen_ai.`), `user.id` or `session.id`; web requests, database queries and other spans stay out (see [What is sent](#what-is-sent)).
 
@@ -92,7 +92,7 @@ turn = session.start_turn(input=user_message)  # nothing about the active contex
 # ... later, anywhere: another function, thread or task
 model = turn.start_model_call(model="gpt-6-luna", provider="openai")
 model.end(output=answer.text, usage=answer.usage)
-appcues_context = session.context(state=stored_state, traceparent=turn.traceparent)
+appcues_context = session.context(traceparent=turn.traceparent)
 session.track("Answered", turn=turn)
 turn.end(output=answer.text, model="gpt-6-luna", provider="openai")  # or turn.fail(error)
 ```
@@ -319,8 +319,7 @@ Let Appcues change what the agent does: `context` picks what this user should ge
 ### Context
 
 ```python
-context = session.context(state=conversation.appcues_state, url=page_url, properties={"plan": "pro"})
-conversation.appcues_state = context.state  # store it with the conversation
+context = session.context(url=page_url, properties={"plan": "pro"})
 if context.text:
     conversation.messages.append({"role": "developer", "content": context.text})  # stays in the history
 ```
@@ -335,16 +334,15 @@ if context.text:
 
 A system message in `messages` must follow a user message, be the last message or come before an assistant message, and can't be first. Some models, Claude Sonnet 5 among them, return a 400 for it; `claude-haiku-5-5` and the other current models take it. On those that don't, put the text in the user message instead.
 
-**Keep `text` in the history, not in your instructions.** Add it as a message on the turn it arrives (a developer message for OpenAI, a system message for Anthropic), as above, and keep `state`. Appcues gives each item once per session, so a system prompt or instructions rebuilt from `context.text` each turn lose the items after turn 1 (OpenAI Responses `instructions` don't carry over between turns either). `conversation.messages` is the model's history, not what the chat UI shows: keep the messages you display separately, or skip system and developer messages when rendering.
+**Keep `text` in the history, not in your instructions.** Add it as a message on the turn it arrives (a developer message for OpenAI, a system message for Anthropic), as above, and keep it there. Appcues gives each item once per session, so a system prompt or instructions rebuilt from `context.text` each turn lose the items after turn 1 (OpenAI Responses `instructions` don't carry over between turns either). `conversation.messages` is the model's history, not what the chat UI shows: keep the messages you display separately, or skip system and developer messages when rendering.
 
-`session.context(*, state=None, url=None, properties=None, traceparent=None)` asks Appcues what this user should get this turn. It returns a `Context`:
+`session.context(*, url=None, properties=None, traceparent=None)` asks Appcues what this user should get this turn. It returns a `Context`:
 
 ```python
 Context(
     immediate=[ImmediateItem(id, body)],              # the immediate items this call gave
     conditional=[ConditionalItem(id, condition)],     # the library items this call offered
     text="…",                                         # each body in <instruction> tags, then the library table; "" when there are none
-    state="…",                                        # pass it to the next call for this conversation
     trace_id="…",                                     # the trace this call is in, for scores
 )
 ```
@@ -365,15 +363,12 @@ More instructions for this chat, loaded when their criteria match: call `appcues
 </loadable_context>
 ```
 
-The SDK keeps nothing between calls. Appcues gives each item once per session, and `state` is how it knows what it gave:
-
-- **Store `state` with the conversation** and pass it to the next `context()` call (`None` for a new conversation).
-- If `state` is dropped, Appcues gives the items again every turn and records each as started again.
+The SDK keeps nothing between calls, and Appcues remembers what each conversation was given, so there is nothing to store but the messages:
 
 - `properties` are written to the user profile before targeting. `url` is the page the user is on.
 - `trace_id` is the trace the call was recorded in: the one Appcues gives, else the trace of the traceparent the call sent (the `traceparent` you passed, else the active span's: the turn's, inside `turn()`). Keep it with the assistant message if you collect ratings: `score()` takes it.
 - Inside `turn()` the call carries the turn's `traceparent`, so Appcues' own spans (what it qualified, gave and loaded) land on the turn's trace.
-- **It fails open.** A non-200, a timeout, a connection error, or an unreadable answer returns no items and the `state` you passed, so you keep it, and `on_error` hears of it. It never raises and never retries: a retry would record Appcues' events twice.
+- **It fails open.** A non-200, a timeout, a connection error, or an unreadable answer returns no items, and `on_error` hears of it. It never raises. After a connection error or a 5xx it first retries once, at once, with the same `request_id` (a new UUID for each call), so Appcues gives the same items and counts them once; `on_error` hears only if the retry fails too. `timeout` is the most the call waits in all, the retry included (with `init`, a transport you pass as `http` has to honour the timeout it is given), and a timeout isn't retried. Items in an answer that never arrives aren't given again in that conversation.
 
 ### The tool
 
@@ -474,7 +469,7 @@ def run_appcues_tool(session, arguments):
 
 ## Full install: one request, end to end
 
-The recommended setup, with Listen and Act. A chat server is usually stateless: any process may serve any turn. Build the session from the request each time, and keep `state` with your conversation:
+The recommended setup, with Listen and Act. A chat server is usually stateless: any process may serve any turn. Build the session from the request each time:
 
 ```python
 client = appcues_agent.init(app_key=APP_KEY)  # once, at startup
@@ -484,8 +479,7 @@ def chat(request):
     conversation = load_conversation(request.conversation_id)  # your own storage
     session = client.session(request.user_id, session_id=conversation.id, group_id=request.company_id)
     with session.turn(input=request.message) as turn:  # Listen: traces the turn
-        context = session.context(state=conversation.appcues_state, url=request.page_url)  # Act
-        conversation.appcues_state = context.state
+        context = session.context(url=request.page_url)  # Act
         if context.text:
             conversation.messages.append({"role": "developer", "content": context.text})
         conversation.messages.append({"role": "user", "content": request.message})
@@ -513,8 +507,7 @@ async def chat(request: ChatRequest):
     conversation = await load_conversation(request.conversation_id)
     session = client.session(request.user_id, session_id=conversation.id)
     async with session.turn(input=request.message) as turn:
-        context = await session.context(state=conversation.appcues_state, url=request.page_url)
-        conversation.appcues_state = context.state
+        context = await session.context(url=request.page_url)
         ...
 ```
 
@@ -536,7 +529,7 @@ Pass a timeout: with Appcues unreachable, each write can wait out its own 15-sec
 - Writes go out on 4 background threads, not necessarily in order. At most 1,000 wait: if Appcues is slow or down, a write past that is dropped and reported to `on_error`, so your process never grows threads or memory for it.
 - A forked worker (gunicorn, Celery) starts its own threads and connections.
 
-The SDK keeps no state between calls, so turns of one chat can land on any process: the `state` you store with the conversation is all Appcues needs.
+The SDK keeps no state between calls, so turns of one chat can land on any process: the conversation's id is all Appcues needs.
 
 ### Errors
 
@@ -551,16 +544,16 @@ The SDK keeps no state between calls, so turns of one chat can land on any proce
 |---|---|---|
 | `app_key` | none | The app's key, `<app_id>:<secret>`, the first argument. Keep it on your server. Unset, `None` or blank: off. Otherwise it must be `<app_id>:<secret>` in printable ASCII with no whitespace (spaces at the ends are trimmed), or the client is off |
 | `endpoint` | `https://otlp.appcues.net` (US) | Appcues' host. EU accounts set `endpoint="https://otlp.eu.appcues.net"`. Unset, `None` or blank means the US host. It must be a base URL, `http://` or `https://`, a host and an optional path, with no `user:password@`, query or fragment, or the client is off |
-| `timeout` | `3.0` | How long `context` and the tool call wait, in seconds. Above 0 and at most 60; another value gets the default |
+| `timeout` | `3.0` | The most `context` (its retry included) and the tool call wait in all, in seconds. Above 0 and at most 60; another value gets the default. A lower value fails open sooner, but can lose items: Appcues may have answered, and counted them, after the SDK stopped waiting, and doesn't give them again in that conversation |
 | `enabled` | `True` | A kill switch: `False` turns the client off, with the key in place. `None` means on. Anything that isn't a bool (the string `"false"` from an environment variable, say) turns it off |
 | `on_error` | a warning log | Hears each failure. See [Errors](#errors) |
 | `http` | none | Code-only: a test fake (`httpx.MockTransport`) or a proxy transport. See below |
 
-- **No key is off and silent.** An off client's turns run your code with no span, `context` returns no items and your `state`, nothing is sent, and `flush` and `shutdown` return at once.
+- **No key is off and silent.** An off client's turns run your code with no span, `context` returns no items, nothing is sent, and `flush` and `shutdown` return at once.
 - **A bad value is reported and never crashes.** It is checked once, at `init`: a bad key, `endpoint` or `enabled` turns the client off, a bad `timeout` gets the default, and each is told to `on_error` (`endpoint="init"`) at that `init`, never quoting the key. Every problem is reported each time it happens; the SDK keeps no record of what it has told, so deduplicate in your logging if you want to. Nothing is told without a key.
 - **Nothing runs until used.** Importing the SDK starts nothing, and an off client starts no thread. Tracing starts with `span_processor()` or `start_tracing()`. At exit, spans still held get at most 2 seconds, whether the provider is the one `start_tracing()` made or your own with `span_processor()` on it; `shutdown()` drops `start_tracing()`'s exit hook.
 
-**Behind an outbound proxy**, set `HTTPS_PROXY`: httpx reads it for `context`, the tool and the writes, and `requests`, which sends the span exports, reads it too. That covers everything, with `init` and `init_async`. Passing the proxy as `http`, as in `init(app_key, http=httpx.HTTPTransport(proxy="http://proxy.example.com:3128"))`, covers `context`, the tool and the writes only; span exports still need `HTTPS_PROXY`. With `init_async`, an async-only transport such as `httpx.AsyncHTTPTransport(proxy=...)` covers `context` and the tool but not the writes, which run on background threads (a transport that serves both, as `httpx.MockTransport` does, carries all three). It also serves only the event loop that first uses it: it fails on a second `asyncio.run()`, so with several loops leave `http` out and use `HTTPS_PROXY`. A transport you pass waits by its own timeouts, not `timeout`. Span exports never use `http`; writes give up after 15 seconds.
+**Behind an outbound proxy**, set `HTTPS_PROXY`: httpx reads it for `context`, the tool and the writes, and `requests`, which sends the span exports, reads it too. That covers everything, with `init` and `init_async`. Passing the proxy as `http`, as in `init(app_key, http=httpx.HTTPTransport(proxy="http://proxy.example.com:3128"))`, covers `context`, the tool and the writes only; span exports still need `HTTPS_PROXY`. With `init_async`, an async-only transport such as `httpx.AsyncHTTPTransport(proxy=...)` covers `context` and the tool but not the writes, which run on background threads (a transport that serves both, as `httpx.MockTransport` does, carries all three). It also serves only the event loop that first uses it: it fails on a second `asyncio.run()`, so with several loops leave `http` out and use `HTTPS_PROXY`. With `init`, a transport you pass has to honour the timeout it is given: the SDK can't cut it short. Span exports never use `http`; writes give up after 15 seconds.
 
 ### API reference
 
@@ -575,7 +568,7 @@ The SDK keeps no state between calls, so turns of one chat can land on any proce
 | `client.span_processor(*, should_export_span=None)` | `SpanProcessor` |
 | `client.start_tracing(*, service_name="agent", should_export_span=None)` | `True`, or `False` when another provider is registered |
 | `client.flush(timeout=15)` / `client.shutdown(timeout=15)` | `None` (coroutines with `init_async`) |
-| `session.context(*, state=None, url=None, properties=None, traceparent=None)` | `Context` (awaitable with `init_async`) |
+| `session.context(*, url=None, properties=None, traceparent=None)` | `Context` (awaitable with `init_async`) |
 | `session.handle_tool_call(arguments, *, attributes=None, traceparent=None)` | `ToolCallResult(text, is_error)` (awaitable with `init_async`) |
 | `session.track(name, properties=None, *, turn=None)` | `None` |
 | `session.start_mcp_tool_call(tool, *, client_name=None, client_version=None, protocol_version=None, arguments=None, metadata=None)` | `Span` |
@@ -638,7 +631,7 @@ requests = []
 
 def handle(request):
     requests.append(request)
-    return httpx.Response(200, json={"items": [], "state": None})
+    return httpx.Response(200, json={"items": []})
 
 client = init(app_key="app-1:secret", http=httpx.MockTransport(handle))
 ...

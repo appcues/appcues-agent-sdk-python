@@ -26,7 +26,7 @@ def test_context_tool_and_write_requests_are_sent_with_instrumentation_suppresse
 
     def handler(call):
         seen.append(context.get_value(context._SUPPRESS_INSTRUMENTATION_KEY))
-        return Answer(200, {"items": [], "state": None})
+        return Answer(200, {"items": []})
 
     http = FakeHttp(handler, writes=handler)
     c = init(KEY, endpoint="http://api.test", http=http.transport)
@@ -56,7 +56,7 @@ def server():
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers.get("content-length", 0)))
-            self._answer(json.dumps({"items": [], "state": None}).encode())
+            self._answer(json.dumps({"items": []}).encode())
 
         def do_GET(self):
             self._answer(b"{}")
@@ -137,7 +137,7 @@ def _collector():
                 )
                 answer, kind = b"", "application/x-protobuf"
             else:
-                answer, kind = json.dumps({"items": [], "state": None, "ok": True}).encode(), "application/json"
+                answer, kind = json.dumps({"items": [], "ok": True}).encode(), "application/json"
             self.send_response(200)
             self.send_header("content-type", kind)
             self.send_header("content-length", str(len(answer)))

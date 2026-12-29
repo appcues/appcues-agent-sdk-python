@@ -14,6 +14,7 @@ import threading
 import time
 import tomllib
 import types
+import uuid
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
@@ -25,7 +26,7 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanKind, StatusCode
 
 import appcues_agent
-from appcues_agent import ConditionalItem, ImmediateItem, ToolCallResult, _turn, init, init_async, tool
+from appcues_agent import ConditionalItem, Context, ImmediateItem, ToolCallResult, _turn, init, init_async, tool
 from appcues_agent import _sdk as sdk
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -769,10 +770,12 @@ def test_context_posts_the_session_with_the_key_and_json_headers_and_no_message_
     session = session_of(c, group_id="acme")
     session.context(url="https://app.example.com", properties={"plan": "pro"})
     [call] = http.of("context")
+    request_id = call["body"]["request_id"]
+    assert str(uuid.UUID(request_id, version=4)) == request_id
     assert call["body"] == {
         "user_id": "user-1",
         "session_id": SID,
-        "state": None,
+        "request_id": request_id,
         "url": "https://app.example.com",
         "group_id": "acme",
         "properties": {"plan": "pro"},
@@ -798,7 +801,7 @@ def test_traceparent_is_the_one_given_else_the_active_spans_else_left_out(spans)
     assert http.of("tool")[0]["body"]["traceparent"] == expected
 
 
-def test_the_state_passed_is_sent_and_each_call_returns_only_its_own_items_and_the_new_state():
+def test_each_context_call_returns_the_items_text_and_trace_id_of_its_own_answer():
     answers = [
         ok(
             {
@@ -806,36 +809,18 @@ def test_the_state_passed_is_sent_and_each_call_returns_only_its_own_items_and_t
                     {"id": "A", "type": "immediate", "body": "Body A"},
                     {"id": "L", "type": "conditional", "condition": "asks"},
                 ],
-                "state": "s1",
                 "trace_id": "0af7651916cd43dd8448eb211c80319c",
             }
         ),
-        ok({"items": [{"id": "B", "type": "immediate", "body": "Body B"}], "state": "s2"}),
+        ok({"items": [{"id": "B", "type": "immediate", "body": "Body B"}]}),
     ]
-    http, c = client(http=FakeHttp(lambda call: answers.pop(0)))
+    _, c = client(http=FakeHttp(lambda call: answers.pop(0)))
     session = session_of(c)
     first = session.context()
     assert (first.immediate, first.conditional) == ([ImmediateItem("A", "Body A")], [ConditionalItem("L", "asks")])
-    assert (first.state, first.trace_id) == ("s1", "0af7651916cd43dd8448eb211c80319c")
-    second = session.context(state=first.state)
-    assert [call["body"]["state"] for call in http.of("context")] == [None, "s1"]
-    assert (second.immediate, second.conditional, second.text) == (
-        [ImmediateItem("B", "Body B")],
-        [],
-        "<instruction>\nBody B\n</instruction>",
-    )
-    assert (second.state, second.trace_id) == ("s2", None)
-
-
-def test_the_sdk_keeps_nothing_and_only_a_non_empty_string_state_is_sent():
-    http, c = client(http=FakeHttp(lambda call: ok({"items": [], "state": "s1"})))
-    session = session_of(c)
-    session.context()
-    session.context()
-    for state in ["", 5, ["s"]]:
-        session.context(state=state)
-    session.context(state="abc")
-    assert [call["body"]["state"] for call in http.of("context")] == [None, None, None, None, None, "abc"]
+    assert first.trace_id == "0af7651916cd43dd8448eb211c80319c"
+    second = session.context()
+    assert second == Context([ImmediateItem("B", "Body B")], [], "<instruction>\nBody B\n</instruction>", None)
 
 
 def test_trace_id_falls_back_to_the_active_span():
@@ -858,7 +843,7 @@ def test_trace_id_falls_back_to_the_traceparent_passed_before_the_active_span():
     failing, c = client(http=FakeHttp(lambda call: Answer(500, {})))
     assert session_of(c).context(traceparent=passed).trace_id == other  # a failure names it too
     given = "4bf92f3577b34da6a3ce929d0e0e4736"
-    _, c = client(http=FakeHttp(lambda call: ok({"items": [], "state": "s", "trace_id": given})))
+    _, c = client(http=FakeHttp(lambda call: ok({"items": [], "trace_id": given})))
     assert session_of(c).context(traceparent=passed).trace_id == given  # Appcues' answer wins
 
 
@@ -866,22 +851,22 @@ def test_trace_id_falls_back_to_the_traceparent_passed_before_the_active_span():
 def test_text_matches_the_shared_fixture_byte_for_byte(case):
     items = [{"type": "immediate", **item} for item in case["immediate"]]
     items += [{"type": "conditional", **item} for item in case["conditional"]]
-    _, c = client(http=FakeHttp(lambda call: ok({"items": items, "state": "s"})))
+    _, c = client(http=FakeHttp(lambda call: ok({"items": items})))
     assert session_of(c).context().text == case["text"]
 
 
 def test_act_with_nothing_published_changes_nothing():
-    """Nothing qualifies: no items, empty text, Appcues' state kept; the tool passes Appcues' answer on."""
+    """Nothing qualifies: no items, empty text; the tool passes Appcues' answer on."""
 
     def answer(call):
         if call["url"].endswith("/agent/context"):
-            return ok({"items": [], "state": "s1"})
+            return ok({"items": []})
         return ok({"text": "No context with that id.", "is_error": True})
 
     http, c = client(http=FakeHttp(answer))
     session = session_of(c)
-    context = session.context(state="s0")
-    assert (context.immediate, context.conditional, context.text, context.state) == ([], [], "", "s1")
+    context = session.context()
+    assert (context.immediate, context.conditional, context.text) == ([], [], "")
     result = session.handle_tool_call({"action": "load", "experience_id": "x"})
     assert result == ToolCallResult("No context with that id.", True)
     c.flush()
@@ -894,7 +879,6 @@ def test_items_of_an_unknown_type_and_unknown_fields_are_skipped():
             {"id": "X", "type": "carousel", "slides": []},
             {"id": "A", "type": "immediate", "body": "Hi", "extra": 1},
         ],
-        "state": "s",
         "future": True,
     }
     _, c = client(http=FakeHttp(lambda call: ok(body)))
@@ -911,34 +895,146 @@ def test_items_of_an_unknown_type_and_unknown_fields_are_skipped():
         raises(httpx.ConnectError("refused")),
         raises(httpx.ReadTimeout("timed out")),
         lambda call: ok("<html>"),
-        lambda call: ok({"state": "s9"}),
+        lambda call: ok({}),
     ],
     ids=["500", "429", "connection", "timeout", "unreadable", "no items"],
 )
-def test_every_failure_returns_no_items_and_the_state_passed_in_and_never_raises(fail):
+def test_every_failure_returns_no_items_and_is_told_once_and_never_raises(fail):
     errors = []
     _, c = client(http=FakeHttp(fail), on_error=errors.append)
-    session = session_of(c)
-    after = session.context(state="s1")
-    assert (after.immediate, after.conditional, after.text, after.state) == ([], [], "", "s1")
-    assert session.context().state is None
-    assert [error.endpoint for error in errors] == ["context", "context"]
+    after = session_of(c).context()
+    assert (after.immediate, after.conditional, after.text) == ([], [], "")
+    assert [error.endpoint for error in errors] == ["context"]
 
 
 def test_properties_that_arent_json_fail_open():
     errors = []
     http, c = client(on_error=errors.append)
     session = session_of(c)
-    assert session.context(state="s1", properties={"at": object()}).state == "s1"
+    assert session.context(properties={"at": object()}).text == ""
     assert http.calls == []
     assert [(e.endpoint, type(e.error)) for e in errors] == [("context", TypeError)]
 
 
-def test_a_200_with_state_null_returns_null():
-    answers = [ok({"items": [], "state": None}), ok({"items": []})]
-    _, c = client(http=FakeHttp(lambda call: answers.pop(0)))
-    session = session_of(c)
-    assert [session.context(state="s1").state for _ in range(2)] == [None, None]
+def contexts(http, use_async, calls=1, **options):
+    """What `calls` context calls in a row return, with `init` or `init_async`."""
+    if not use_async:
+        session = session_of(client(http=http, **options)[1])
+        return [session.context(properties={"plan": "pro"}) for _ in range(calls)]
+
+    async def main():
+        session = async_client(http, **options).session("user-1", session_id=SID)
+        return [await session.context(properties={"plan": "pro"}) for _ in range(calls)]
+
+    return asyncio.run(main())
+
+
+both = pytest.mark.parametrize("use_async", [False, True], ids=["init", "init_async"])
+
+
+@both
+@pytest.mark.parametrize(
+    "fail",
+    [
+        lambda call: Answer(500, {}),
+        lambda call: Answer(503, {}),
+        raises(httpx.ConnectError("refused")),
+        raises(httpx.RemoteProtocolError("disconnected")),
+        raises(ConnectionResetError("reset")),
+    ],
+    ids=["500", "503", "connection", "disconnect", "reset"],
+)
+def test_context_retries_once_with_the_same_request_id_after_a_connection_error_or_a_5xx(use_async, fail):
+    errors = []
+    given = {"items": [{"id": "A", "type": "immediate", "body": "Body A"}]}
+    answers = [fail, lambda call: ok(given), lambda call: ok({"items": []})]
+    http = FakeHttp(lambda call: answers.pop(0)(call))
+    first, _ = contexts(http, use_async, calls=2, on_error=errors.append)
+    assert first.immediate == [ImmediateItem("A", "Body A")]
+    lost, retry, following = [call["body"] for call in http.calls]
+    assert retry == lost
+    assert following["request_id"] != lost["request_id"]
+    assert errors == []
+
+
+@both
+def test_a_context_retry_that_fails_too_is_told_once_and_the_next_call_has_a_new_request_id(use_async):
+    errors = []
+    statuses = [500, 401, 502, 503]
+    http = FakeHttp(lambda call: Answer(statuses.pop(0), {}))
+    assert [context.text for context in contexts(http, use_async, calls=2, on_error=errors.append)] == ["", ""]
+    assert [(error.endpoint, error.status) for error in errors] == [("context", 401), ("context", 503)]
+    ids = [call["body"]["request_id"] for call in http.calls]
+    assert ids == [ids[0], ids[0], ids[2], ids[2]] and ids[0] != ids[2]
+
+
+@both
+@pytest.mark.parametrize(
+    "answer",
+    [
+        raises(httpx.ReadTimeout("t")),
+        raises(TimeoutError("t")),
+        lambda call: Answer(400, {}),
+        lambda call: Answer(401, {}),
+        lambda call: Answer(429, {}),
+        lambda call: ok("<html>"),
+        lambda call: ok({}),
+    ],
+    ids=["timeout", "builtin timeout", "400", "401", "429", "unreadable", "no items"],
+)
+def test_context_isnt_retried_after_a_timeout_a_4xx_or_a_200_it_cant_read(use_async, answer):
+    http = FakeHttp(answer)
+    contexts(http, use_async)
+    assert len(http.calls) == 1
+
+
+@both
+def test_a_slow_failure_and_the_retry_after_it_share_the_timeout(use_async):
+    # A real socket: a 500 after 0.2 s, then an answer that never comes.
+    calls = []
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["content-length"]))
+            calls.append(self.path)
+            time.sleep(0.2 if len(calls) == 1 else 2)
+            try:
+                self.send_error(500)
+            except OSError:
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    errors = []
+    options = {"endpoint": f"http://127.0.0.1:{server.server_address[1]}", "timeout": 0.3, "on_error": errors.append}
+    try:
+        started = time.monotonic()
+        if use_async:
+            asyncio.run(init_async(KEY, **options).session("user-1", session_id=SID).context())
+        else:
+            init(KEY, **options).session("user-1", session_id=SID).context()
+        took = time.monotonic() - started
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert 0.28 < took < 0.45, took
+    assert len(calls) == 2
+    assert [(error.endpoint, str(error.error)) for error in errors] == [("context", "no answer in 0.3 s")]
+
+
+def test_a_context_retry_through_the_apps_own_transport_gets_only_the_time_left():
+    def slow(call):
+        time.sleep(0.2)
+        return Answer(500, {})
+
+    http, c = client(http=FakeHttp(slow), timeout=1.0)
+    session_of(c).context()
+    first, retry = [call["timeout"] for call in http.calls]
+    assert first == 1.0 and 0 < retry <= 0.8
 
 
 @pytest.mark.parametrize(
@@ -947,17 +1043,15 @@ def test_a_200_with_state_null_returns_null():
         lambda call: Answer(500, {}),
         lambda call: Answer(503, {}),
         lambda call: Answer(429, {}),
+        raises(httpx.ConnectError("refused")),
         raises(httpx.ReadTimeout("t")),
     ],
-    ids=["500", "503", "429", "timeout"],
+    ids=["500", "503", "429", "connection", "timeout"],
 )
-def test_one_request_per_call_whatever_happens(answer):
+def test_a_tool_call_is_never_retried(answer):
     http, c = client(http=FakeHttp(answer))
-    session = session_of(c)
-    assert session.handle_tool_call({"action": "track"}) == UNAVAILABLE
-    session.context()
-    assert len(http.of("tool")) == 1
-    assert len(http.of("context")) == 1
+    assert session_of(c).handle_tool_call({"action": "track"}) == UNAVAILABLE
+    assert len(http.calls) == 1
 
 
 def test_a_sync_call_runs_on_the_callers_thread():
@@ -965,7 +1059,7 @@ def test_a_sync_call_runs_on_the_callers_thread():
 
     def handler(call):
         threads.append(threading.current_thread())
-        return ok({"items": [], "state": None})
+        return ok({"items": []})
 
     _, c = client(http=FakeHttp(handler))
     session = session_of(c)
@@ -998,13 +1092,13 @@ def test_a_sync_call_gives_each_read_only_the_time_left():
     try:
         c = init(KEY, endpoint=f"http://127.0.0.1:{server.server_address[1]}", timeout=0.3, on_error=errors.append)
         started = time.monotonic()
-        answer = c.session("user-1", session_id=SID).context(state="kept")
+        answer = c.session("user-1", session_id=SID).context()
         took = time.monotonic() - started
     finally:
         server.shutdown()
         server.server_close()
     assert 0.25 < took < 0.45, took
-    assert answer.state == "kept"
+    assert answer.text == ""
     assert [type(error.error).__name__ for error in errors] == ["TimeoutError"]
 
 
@@ -1018,15 +1112,15 @@ def gzipped(payload):
     return httpx.MockTransport(handle)
 
 
-ANSWER = {"items": [{"id": "A", "type": "immediate", "body": "Body A"}], "state": "s2"}
+ANSWER = {"items": [{"id": "A", "type": "immediate", "body": "Body A"}]}
 
 
 def test_a_gzipped_answer_is_read_by_a_sync_call():
     errors = []
     c = init(KEY, endpoint="http://api.test", http=gzipped(ANSWER), on_error=errors.append)
     session = session_of(c)
-    answer = session.context(state="s1")
-    assert (answer.immediate, answer.state) == ([ImmediateItem("A", "Body A")], "s2")
+    answer = session.context()
+    assert answer.immediate == [ImmediateItem("A", "Body A")]
     assert errors == []
 
 
@@ -1037,8 +1131,8 @@ def test_a_gzipped_answer_is_read_by_an_async_call():
         return gzipped(ANSWER).handle_request(request)
 
     c = init_async(KEY, endpoint="http://api.test", http=httpx.MockTransport(handle), on_error=errors.append)
-    answer = asyncio.run(c.session("user-1", session_id=SID).context(state="s1"))
-    assert (answer.immediate, answer.state) == ([ImmediateItem("A", "Body A")], "s2")
+    answer = asyncio.run(c.session("user-1", session_id=SID).context())
+    assert answer.immediate == [ImmediateItem("A", "Body A")]
     assert errors == []
 
 
@@ -1080,13 +1174,13 @@ def test_a_sync_call_stops_at_the_deadline_when_the_headers_trickle():
     try:
         c = init(KEY, endpoint=f"http://127.0.0.1:{server.server_address[1]}", timeout=0.2, on_error=errors.append)
         started = time.monotonic()
-        answer = c.session("user-1", session_id=SID).context(state="kept")
+        answer = c.session("user-1", session_id=SID).context()
         took = time.monotonic() - started
     finally:
         server.shutdown()
         server.server_close()
     assert took < 0.35, took
-    assert answer.state == "kept"
+    assert answer.text == ""
     assert [type(error.error).__name__ for error in errors] == ["TimeoutError"]
 
 
@@ -1096,7 +1190,7 @@ def test_a_sync_call_runs_in_the_callers_context():
 
     def handler(call):
         seen.append(marker.get(None))
-        return ok({"items": [], "state": None})
+        return ok({"items": []})
 
     _, c = client(http=FakeHttp(handler))
     session = session_of(c)
@@ -1115,16 +1209,16 @@ def test_a_sync_call_waits_at_most_its_timeout_in_all_for_a_slowly_trickling_ans
             for _ in range(20):
                 time.sleep(0.05)  # each read well inside the timeout, the whole answer not
                 yield b" "
-            yield b'{"items": [], "state": "late"}'
+            yield b'{"items": []}'
 
     errors = []
     http = FakeHttp()
     http.transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=Trickle()))
     _, c = client(http=http, timeout=0.2, on_error=errors.append)
     started = time.monotonic()
-    answer = session_of(c).context(state="kept")
+    answer = session_of(c).context()
     assert time.monotonic() - started < 0.45
-    assert answer.state == "kept"
+    assert answer.text == ""
     assert [type(error.error).__name__ for error in errors] == ["TimeoutError"]
 
 
@@ -1154,7 +1248,7 @@ def test_async_calls_are_native_and_a_hung_host_starts_no_thread_and_fails_open_
         )
         sessions = [c.session(f"user-{i}", session_id=SID) for i in range(50)]
         before = threading.active_count()
-        calls = [s.context(state="s1") for s in sessions[:25]] + [s.handle_tool_call({}) for s in sessions[25:]]
+        calls = [s.context() for s in sessions[:25]] + [s.handle_tool_call({}) for s in sessions[25:]]
         started = time.monotonic()
         results = await asyncio.gather(*calls)
         elapsed = time.monotonic() - started
@@ -1164,7 +1258,7 @@ def test_async_calls_are_native_and_a_hung_host_starts_no_thread_and_fails_open_
 
     results, errors, elapsed = asyncio.run(main())
     assert elapsed < 1, elapsed
-    assert [(r.text, r.state) for r in results[:25]] == [("", "s1")] * 25
+    assert [r.text for r in results[:25]] == [""] * 25
     assert results[25:] == [UNAVAILABLE] * 25
     assert (
         sorted((e.endpoint, type(e.error), str(e.error)) for e in errors)
@@ -1199,7 +1293,7 @@ def test_a_cancelled_async_context_raises_cancelled_and_reports_nothing():
             http=httpx.MockTransport(handler),
             on_error=errors.append,
         )
-        task = asyncio.create_task(c.session("user-1", session_id=SID).context(state="s0"))
+        task = asyncio.create_task(c.session("user-1", session_id=SID).context())
         try:
             await asyncio.wait_for(reached.wait(), 5)  # bounded: fails instead of hanging
         except BaseException:
@@ -1538,10 +1632,9 @@ def test_the_sdk_never_reads_or_sets_otel_variables_and_the_readme_names_only_th
     assert not re.search(r"OTEL_EXPORTER_OTLP_(HEADERS|ENDPOINT|PROTOCOL)\b", readme)
 
 
-def test_readme_shows_flush_for_serverless_g3_passing_state_c4_and_that_the_key_is_for_servers_only():
+def test_readme_shows_flush_for_serverless_and_that_the_key_is_for_servers_only():
     readme = (ROOT / "README.md").read_text()
     assert "client.flush()" in readme
-    assert "state=" in readme and "state_store" not in readme
     assert "server" in readme
 
 
@@ -2010,7 +2103,7 @@ def test_async_shutdown_returns_within_its_time_and_a_slow_close_still_finishes_
         closed = False
 
         async def handle_async_request(self, request):
-            return httpx.Response(200, json={"items": [], "state": None})
+            return httpx.Response(200, json={"items": []})
 
         async def aclose(self):
             await asyncio.sleep(0.3)

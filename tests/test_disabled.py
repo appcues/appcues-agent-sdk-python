@@ -10,7 +10,7 @@ from conftest import FakeHttp
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 
-from appcues_agent import ToolCallResult, init, init_async
+from appcues_agent import Context, ToolCallResult, init, init_async
 from appcues_agent._tool import UNAVAILABLE
 
 SID = "conv-1"
@@ -24,7 +24,7 @@ def exercise(session, client, provider):
     client.group("user-1", "acme", {"seats": 3})
     session.track("Checked out", {"total": 3})
     session.score("quality", value=1)
-    context = session.context(state="s1", properties={"plan": "pro"})
+    context = session.context(properties={"plan": "pro"})
     result = session.handle_tool_call({"action": "load", "experience_id": "x"})
     with session.turn(input="hi") as turn:
         turn.record(output="hello", usage={"input": 1, "output": 2})
@@ -48,13 +48,7 @@ def test_a_disabled_client_makes_no_request_and_no_span(spans):
     processor = client.span_processor()
     provider.add_span_processor(processor)
     context, result, turn, inside = exercise(client.session("user-1", session_id=SID), client, provider)
-    assert (context.immediate, context.conditional, context.text, context.state, context.trace_id) == (
-        [],
-        [],
-        "",
-        "s1",
-        None,
-    )
+    assert context == Context([], [], "", None)
     assert result == ToolCallResult(UNAVAILABLE, True)
     assert (turn.trace_id, turn.span_id, turn.traceparent) == (None, None, None)
     assert inside is trace.INVALID_SPAN  # the turn left the active context alone
@@ -108,7 +102,7 @@ def test_a_disabled_async_client_answers_at_once_and_sends_nothing(spans):
 
     async def main():
         async with session.turn(input="hi") as turn:
-            context = await session.context(state="s1")
+            context = await session.context()
             result = await session.handle_tool_call('{"action": "load"}')
             turn.record(output="hello")
         session.track("Checked out")
@@ -120,7 +114,7 @@ def test_a_disabled_async_client_answers_at_once_and_sends_nothing(spans):
     started = time.monotonic()
     context, result = asyncio.run(main())
     assert time.monotonic() - started < 0.5
-    assert (context.text, context.state) == ("", "s1")
+    assert context.text == ""
     assert result == ToolCallResult(UNAVAILABLE, True)
     assert http.calls == []
     assert spans.get_finished_spans() == ()
@@ -139,11 +133,11 @@ def test_a_session_with_a_bad_id_is_reported_once_and_sends_nothing(spans, user_
     assert error.endpoint == "session" and "sends nothing" in str(error.error)
     session.track("Checked out")
     session.score("quality", value=1)
-    context = session.context(state="s1")
+    context = session.context()
     with session.turn(input="hi") as turn:
         turn.start_model_call(model="m").end()
     client.flush(5)
-    assert (context.text, context.state) == ("", "s1")
+    assert context.text == ""
     assert turn.trace_id is None
     assert http.calls == []
     assert spans.get_finished_spans() == ()
@@ -204,7 +198,7 @@ def bad_values(client, session):
     client.track(None, "Invoice paid", group_id=5)
     client.identify("", "not a dict")
     client.group(None, 5)
-    session.context(state=7, properties="not a mapping")
+    session.context(url=7, properties="not a mapping")
     session.handle_tool_call("{not json")
     session.start_mcp_tool_call(None, metadata="no").end(usage={"input": -1}, metadata=[1])
     with session.turn(input=object(), metadata="not a dict") as turn:
@@ -234,7 +228,7 @@ def test_a_no_op_session_given_bad_runtime_values_reports_only_its_one_session_r
     session = client.session("", session_id=SID)
     session.score("quality", trace_id=None, value=1)
     session.track("", ["not", "a", "dict"])
-    session.context(state=7, properties="not a mapping")
+    session.context(url=7, properties="not a mapping")
     with session.turn(metadata="not a dict") as turn:
         turn.record(usage={"input": "many"}, tools="search")
         turn.start_model_call(model="m", metadata="no").end(usage="lots")

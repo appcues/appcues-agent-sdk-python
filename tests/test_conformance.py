@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import pathlib
+import re
 from unittest import mock
 
 import httpx
@@ -31,6 +32,8 @@ VALID = {
     "timestamp": lambda v: type(v) is int and v > 1_000_000_000_000,
     "user-agent": lambda v: v == f"{SDK_NAME}/{SDK_VERSION}",
 }
+# A context call's id: a version 4 UUID, in lowercase.
+REQUEST_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 ID_KEYS = {
     "trace_id",
     "span_id",
@@ -46,7 +49,7 @@ LONG_BYTES = 1024
 # The headers the SDK sets; httpx adds its transport ones (host, accept, content-length).
 RECORDED_HEADERS = {"authorization", "content-type", "user-agent"}
 DEFAULT_RESPONSES = {
-    "context": {"status": 200, "body": {"items": [], "state": None}},
+    "context": {"status": 200, "body": {"items": []}},
     "tool": {"status": 200, "body": {"text": "ok", "is_error": False}},
     **{write: {"status": 200, "body": {"ok": True}} for write in ("identify", "group", "track", "score")},
 }
@@ -91,6 +94,7 @@ def known_ids(steps, responses):
 def normalizer(known):
     """Keys are walked in sorted order so generated ids get the same `<id:N>` in every language."""
     symbols = {}
+    request_ids = {}
 
     def symbol(value):
         if value in known:
@@ -101,6 +105,8 @@ def normalizer(known):
         if key in VOLATILE and value is not None:
             # An invalid value is marked, so even a literal "<sdk>" can't match its placeholder.
             return VOLATILE[key] if VALID[key](value) else {"$invalid": value}
+        if key == "request_id" and REQUEST_ID.fullmatch(value):
+            return request_ids.setdefault(value, f"<request_id:{len(request_ids) + 1}>")
         if key in ID_KEYS and isinstance(value, str):
             return symbol(value)
         if key == "traceparent" and isinstance(value, str) and value not in known:
@@ -199,6 +205,8 @@ class FakeHttp:
         response = script.pop(0) if script else DEFAULT_RESPONSES[endpoint]
         if response.get("timeout"):
             raise httpx.ReadTimeout("timed out", request=request)
+        if response.get("connection_error"):
+            raise httpx.ConnectError("refused", request=request)
         if "raw" in response:
             return httpx.Response(response["status"], text=response["raw"])
         return httpx.Response(response["status"], json=response["body"])
@@ -303,7 +311,6 @@ async def run(case, use_async):
             await flushed()
         elif call == "context":
             out = session.context(
-                state=step.get("state"),
                 url=step.get("url"),
                 properties=step.get("properties"),
                 traceparent=step.get("traceparent"),
@@ -313,7 +320,6 @@ async def run(case, use_async):
                 "immediate": [{"id": item.id, "body": item.body} for item in out.immediate],
                 "conditional": [{"id": item.id, "condition": item.condition} for item in out.conditional],
                 "text": out.text,
-                "state": out.state,
                 "trace_id": out.trace_id,
             }
         elif call == "handle_tool_call":

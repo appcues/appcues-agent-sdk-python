@@ -8,11 +8,11 @@ endpoint, as it does any `APPCUES_ENDPOINT` set for a check against another host
 code is the same either way, and passes only the key.
 
 The stub Appcues gives one immediate item and one library item, once per conversation: the first
-context call (no `state`) gets them, later calls with the `state` it returned get none, as Appcues
-does. So the model only has them if the example keeps them in the conversation. Its writes
+context call for a user and session gets them, later calls get none, as Appcues does. So the
+model only has them if the example keeps them in the conversation. Its writes
 (`identify`, `group`, `track`, `score`) need the app key and the fields Appcues needs, and a
 boolean score's value must be true or false, or it refuses them; it prints each score, so a run can see its rating arrive,
-and each context call's `state` and `properties`.
+and each context call's `properties`.
 
 The stub model answers in text. On a message about skiing, snow or mountains it loads the first
 library item in its conversation with the Appcues tool; on "that's wrong" and the like it tracks
@@ -75,6 +75,7 @@ IMMEDIATE = {
     f"{TOOL} with action track and name answer_disputed.",
 }
 OUT_OF_STEPS = "(stub) Out of steps: no more tools this turn, so here is my answer."
+GIVEN = set()  # the conversations already given the items
 CONDITIONAL = {"type": "conditional", "id": "stub-ski-trips", "condition": "the user asks about ski trips"}
 SKI_TRIPS = "For ski trips, suggest booking lift passes early and checking the resort's own snow report."
 
@@ -400,14 +401,15 @@ class _Handler(BaseHTTPRequestHandler):
             elif not appcues and route == "/v1/messages":
                 answer = _messages(body)
             elif appcues and route == "/v1/agent/context":
-                # Each item once per conversation: none for a state that already has them. Shown, so a
-                # run can see the profile properties arrive with the first.
+                # Each item once per conversation. Shown, so a run can see the profile properties arrive.
                 print(
-                    f"(stub Appcues) context: {json.dumps({k: body.get(k) for k in ('state', 'properties')})}",
+                    f"(stub Appcues) context: {json.dumps({'properties': body.get('properties')})}",
                     file=sys.stderr,
                     flush=True,
                 )
-                answer = {"state": "stub-given", "items": [] if body.get("state") else [IMMEDIATE, CONDITIONAL]}
+                conversation = (body["user_id"], body["session_id"])
+                answer = {"items": [] if conversation in GIVEN else [IMMEDIATE, CONDITIONAL]}
+                GIVEN.add(conversation)
             elif appcues and route == f"/v1/agent/tools/{TOOL}":
                 answer = _appcues_tool(body)
             elif appcues and route.removeprefix("/v1/agent/") in WRITES:

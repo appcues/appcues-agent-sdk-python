@@ -157,14 +157,14 @@ def test_a_context_or_tool_answer_that_cant_be_parsed_keeps_its_status(use_async
     async def calls():
         c = init_async(KEY, **options)
         session = c.session("user-1", session_id=SID)
-        return await session.context(state="s1"), await session.handle_tool_call({"action": "load"})
+        return await session.context(), await session.handle_tool_call({"action": "load"})
 
     if use_async:
         context, result = asyncio.run(calls())
     else:
         session = init(KEY, **options).session("user-1", session_id=SID)
-        context, result = session.context(state="s1"), session.handle_tool_call({"action": "load"})
-    assert (context.state, context.text, result.is_error) == ("s1", "", True)
+        context, result = session.context(), session.handle_tool_call({"action": "load"})
+    assert (context.text, result.is_error) == ("", True)
     assert [(failure.endpoint, failure.status) for failure in failures] == [("context", 400), ("tool", 200)]
 
 
@@ -369,7 +369,7 @@ def test_asyncio_run_per_job_keeps_no_client_or_socket_of_a_closed_loop():
 
         def do_POST(self):
             self.rfile.read(int(self.headers["content-length"]))
-            body = json.dumps({"items": [], "state": None}).encode()
+            body = json.dumps({"items": []}).encode()
             self.send_response(200)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(body)))
@@ -490,8 +490,10 @@ def test_the_processor_and_client_locks_are_fresh_after_a_fork():
 
 
 def test_answers_still_flow_after_the_redaction_change():
-    c, http, failures = client(FakeHttp(lambda call: Answer(200, {"items": [], "state": "s1"})))
-    assert c.session("user-1", session_id=SID).context().state == "s1"
+    c, http, failures = client(
+        FakeHttp(lambda call: Answer(200, {"items": [{"id": "A", "type": "immediate", "body": "Body A"}]}))
+    )
+    assert c.session("user-1", session_id=SID).context().text
     assert failures == []
 
 

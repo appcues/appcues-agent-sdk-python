@@ -47,7 +47,7 @@ class FakeHttp:
 
     def __init__(self, handler=None, writes=None):
         self.calls = []
-        self.handler = handler or (lambda call: ok({"items": [], "state": None}))
+        self.handler = handler or (lambda call: ok({"items": []}))
         self.writes = writes or (lambda call: ok({"ok": True}))
         self.client = None
         self.transport = httpx.MockTransport(self._handle)

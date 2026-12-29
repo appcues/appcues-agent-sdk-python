@@ -1,6 +1,6 @@
 {
   "name": "08-fail-open",
-  "description": "Fail open, one request each and never retried: a context call that gets a 500, a 429, a timeout or a body that isn't JSON returns no items and the state it was passed; a 200 with state null returns state null; a failed tool call returns the unavailable text; a write that gets a 400 tells onError its endpoint and status, and is not retried.",
+  "description": "Fail open: a context call that gets a 500 twice (it is retried once, with the same request_id), or once a 429, a timeout or a body that isn't JSON (not retried), returns no items and tells onError once; a failed tool call returns the unavailable text and a write that gets a 400 tells onError its endpoint and status, neither retried.",
   "client": {
     "app_key": "agent-app-1:test-secret"
   },
@@ -20,8 +20,13 @@
               "type": "conditional",
               "condition": "User asks about invoices | billing\nor refunds"
             }
-          ],
-          "state": "1.state-a"
+          ]
+        }
+      },
+      {
+        "status": 500,
+        "body": {
+          "message": "boom"
         }
       },
       {
@@ -52,8 +57,7 @@
               "type": "immediate",
               "body": "Support is closed on Friday."
             }
-          ],
-          "state": null
+          ]
         }
       }
     ],
@@ -103,24 +107,19 @@
       "call": "context"
     },
     {
-      "call": "context",
-      "state": "1.state-a"
+      "call": "context"
     },
     {
-      "call": "context",
-      "state": "1.state-a"
+      "call": "context"
     },
     {
-      "call": "context",
-      "state": "1.state-a"
+      "call": "context"
     },
     {
-      "call": "context",
-      "state": "1.state-a"
+      "call": "context"
     },
     {
-      "call": "context",
-      "state": "1.state-a"
+      "call": "context"
     },
     {
       "call": "handle_tool_call",
@@ -226,8 +225,8 @@
     "requests": [
       {
         "body": {
+          "request_id": "<request_id:1>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": null,
           "user_id": "user-1"
         },
         "endpoint": "context",
@@ -240,8 +239,8 @@
       },
       {
         "body": {
+          "request_id": "<request_id:2>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": "1.state-a",
           "user_id": "user-1"
         },
         "endpoint": "context",
@@ -254,8 +253,8 @@
       },
       {
         "body": {
+          "request_id": "<request_id:2>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": "1.state-a",
           "user_id": "user-1"
         },
         "endpoint": "context",
@@ -268,8 +267,8 @@
       },
       {
         "body": {
+          "request_id": "<request_id:3>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": "1.state-a",
           "user_id": "user-1"
         },
         "endpoint": "context",
@@ -282,8 +281,8 @@
       },
       {
         "body": {
+          "request_id": "<request_id:4>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": "1.state-a",
           "user_id": "user-1"
         },
         "endpoint": "context",
@@ -296,8 +295,22 @@
       },
       {
         "body": {
+          "request_id": "<request_id:5>",
           "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
-          "state": "1.state-a",
+          "user_id": "user-1"
+        },
+        "endpoint": "context",
+        "headers": {
+          "authorization": "Bearer agent-app-1:test-secret",
+          "content-type": "application/json",
+          "user-agent": "<sdk>"
+        },
+        "path": "/v1/agent/context"
+      },
+      {
+        "body": {
+          "request_id": "<request_id:6>",
+          "session_id": "3f2a6c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
           "user_id": "user-1"
         },
         "endpoint": "context",
@@ -439,35 +452,30 @@
             "id": "exp-imm-1"
           }
         ],
-        "state": "1.state-a",
         "text": "<instruction>\nMention the webinar on Thursday. Café ☕ included.\n</instruction>\n\n<loadable_context>\nMore instructions for this chat, loaded when their criteria match: call `appcues_agent_context` with action `load` and the id as `experience_id`. Do not invent ids.\n\n| id | criteria |\n| --- | --- |\n| exp-cond-1 | User asks about invoices \\| billing or refunds |\n</loadable_context>",
         "trace_id": null
       },
       {
         "conditional": [],
         "immediate": [],
-        "state": "1.state-a",
         "text": "",
         "trace_id": null
       },
       {
         "conditional": [],
         "immediate": [],
-        "state": "1.state-a",
         "text": "",
         "trace_id": null
       },
       {
         "conditional": [],
         "immediate": [],
-        "state": "1.state-a",
         "text": "",
         "trace_id": null
       },
       {
         "conditional": [],
         "immediate": [],
-        "state": "1.state-a",
         "text": "",
         "trace_id": null
       },
@@ -479,7 +487,6 @@
             "id": "exp-imm-3"
           }
         ],
-        "state": null,
         "text": "<instruction>\nSupport is closed on Friday.\n</instruction>",
         "trace_id": null
       },

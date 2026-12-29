@@ -19,8 +19,7 @@
     },
     {
       "call": "context",
-      "turn": "t1",
-      "state": "1.s"
+      "turn": "t1"
     },
     {
       "call": "start_model_call",
@@ -62,7 +61,6 @@
     },
     {
       "call": "context",
-      "state": "2.s",
       "properties": {
         "plan": "pro"
       }
@@ -142,7 +140,6 @@
       {
         "conditional": [],
         "immediate": [],
-        "state": "1.s",
         "text": "",
         "trace_id": null
       },
@@ -154,7 +151,6 @@
       {
         "conditional": [],
         "immediate": [],
-        "state": "2.s",
         "text": "",
         "trace_id": null
       },
